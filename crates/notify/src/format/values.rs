@@ -67,6 +67,60 @@ pub fn is_valid_facebook_https_url(url: &str) -> bool {
     )
 }
 
+/// Normalizes a Vietnamese phone number (E.164 `+84…`, `84…`, or domestic `0…`) to bare
+/// national digits starting with `0`. Returns `None` for foreign or unrecognized numbers.
+pub fn vn_national_digits(phone: &str) -> Option<String> {
+    let trimmed = phone.trim();
+    if let Some(rest) = trimmed.strip_prefix("+84") {
+        let digits: String = rest.chars().filter(|c| c.is_ascii_digit()).collect();
+        return (!digits.is_empty()).then(|| format!("0{digits}"));
+    }
+    let only_digits_and_sep = trimmed
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, ' ' | '.' | '-'));
+    if !only_digits_and_sep {
+        return None;
+    }
+    let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.starts_with("84") && (digits.len() == 11 || digits.len() == 12) {
+        Some(format!("0{}", &digits[2..]))
+    } else if digits.starts_with('0') {
+        Some(digits)
+    } else {
+        None
+    }
+}
+
+/// `true` for a 10-digit Vietnamese mobile number in national form (`03x/05x/07x/08x/09x`).
+pub fn is_vn_mobile_national(national: &str) -> bool {
+    let b = national.as_bytes();
+    b.len() == 10
+        && b.iter().all(u8::is_ascii_digit)
+        && b[0] == b'0'
+        && matches!(b[1], b'3' | b'5' | b'7' | b'8' | b'9')
+}
+
+/// Validates a Zalo chat link: `https://zalo.me/<digits>` only (no userinfo, port, query, or fragment).
+///
+/// Deliberately separate from [`validate_https_permalink`], which stays host-agnostic for Facebook links.
+pub fn validate_zalo_url(url: &str) -> Result<reqwest::Url, NotifyError> {
+    let parsed = validate_https_permalink(url)?;
+    let path_digits = parsed.path().strip_prefix('/').unwrap_or("");
+    let ok = parsed.host_str() == Some("zalo.me")
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.port().is_none()
+        && parsed.query().is_none()
+        && parsed.fragment().is_none()
+        && !path_digits.is_empty()
+        && path_digits.bytes().all(|b| b.is_ascii_digit());
+    if ok {
+        Ok(parsed)
+    } else {
+        Err(NotifyError::InvalidPermalink(url.to_string()))
+    }
+}
+
 /// Converts an E.164 or raw Vietnamese phone number into domestic click-to-call format.
 ///
 /// Examples:
@@ -78,32 +132,7 @@ pub fn format_domestic_phone(phone: &str) -> String {
         return String::new();
     }
 
-    let normalized_digits: Option<String> = if let Some(rest) = trimmed.strip_prefix("+84") {
-        let digits: String = rest.chars().filter(|c| c.is_ascii_digit()).collect();
-        if !digits.is_empty() {
-            Some(format!("0{digits}"))
-        } else {
-            None
-        }
-    } else {
-        let only_digits_and_sep = trimmed
-            .chars()
-            .all(|c| c.is_ascii_digit() || matches!(c, ' ' | '.' | '-'));
-        if only_digits_and_sep {
-            let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
-            if digits.starts_with("84") && (digits.len() == 11 || digits.len() == 12) {
-                Some(format!("0{}", &digits[2..]))
-            } else if digits.starts_with('0') {
-                Some(digits)
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    };
-
-    if let Some(d) = normalized_digits {
+    if let Some(d) = vn_national_digits(trimmed) {
         if d.len() == 10 {
             return format!("{} {} {}", &d[0..4], &d[4..7], &d[7..10]);
         }

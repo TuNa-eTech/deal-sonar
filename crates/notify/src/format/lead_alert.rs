@@ -16,6 +16,9 @@ pub struct LeadAlertInput {
     pub now_ms: i64,
     pub other_group_count: usize,
     pub permalink: String,
+    /// Extra phone numbers found in the post (E.164 or domestic). Phone-type extracted fields are
+    /// picked up automatically; duplicates across both sources are merged.
+    pub contact_phones: Vec<String>,
 }
 
 /// Rendered Telegram HTML lead alert and its validated inline keyboard.
@@ -23,6 +26,63 @@ pub struct LeadAlertInput {
 pub struct FormattedLeadAlert {
     pub html: String,
     pub reply_markup: InlineKeyboardMarkup,
+}
+
+/// Maximum phone numbers shown on the `📞` line.
+const MAX_ALERT_PHONES: usize = 2;
+
+/// A phone number prepared for the alert: dedup key, display text, and national digits (VN only).
+struct AlertPhone {
+    key: String,
+    display: String,
+    national: Option<String>,
+}
+
+fn alert_phone(raw: &str) -> Option<AlertPhone> {
+    let national = vn_national_digits(raw);
+    let key = match &national {
+        Some(n) => n.clone(),
+        None => raw.chars().filter(char::is_ascii_digit).collect(),
+    };
+    // Free text such as "liên hệ chủ nhà" is not a phone number.
+    if national.is_none() && key.len() < 8 {
+        return None;
+    }
+    Some(AlertPhone {
+        key,
+        display: format_domestic_phone(raw),
+        national,
+    })
+}
+
+/// Phones for the alert: Phone-type extracted fields first, then `contact_phones`, deduplicated,
+/// with Vietnamese mobile numbers (Zalo-capable) ordered first so they land on the `📞` line.
+fn collect_alert_phones(input: &LeadAlertInput) -> Vec<AlertPhone> {
+    let mut defs: Vec<&FieldDef> = input
+        .field_defs
+        .iter()
+        .filter(|f| f.r#type == FieldType::Phone)
+        .collect();
+    defs.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.key.cmp(&b.key)));
+
+    let from_fields = defs
+        .into_iter()
+        .filter_map(|d| input.extracted_fields.get(&d.key))
+        .filter_map(|f| f.value.as_str());
+    let from_post = input.contact_phones.iter().map(String::as_str);
+
+    let mut out: Vec<AlertPhone> = Vec::new();
+    for raw in from_fields.chain(from_post) {
+        if let Some(p) = alert_phone(raw) {
+            if !out.iter().any(|o| o.key == p.key) {
+                out.push(p);
+            }
+        }
+    }
+    let (mobile, other): (Vec<_>, Vec<_>) = out
+        .into_iter()
+        .partition(|p| p.national.as_deref().is_some_and(is_vn_mobile_national));
+    mobile.into_iter().chain(other).collect()
 }
 
 pub(super) fn truncate_chars_raw(s: &str, max_chars: usize) -> String {
@@ -56,6 +116,7 @@ pub(super) struct PreparedBullet {
 pub(super) fn assemble_lead_html(
     radar_name_raw: &str,
     summary_raw: &str,
+    phone_line: Option<&str>,
     bullets: &[PreparedBullet],
     text_field_cap: Option<usize>,
     group_name_raw: &str,
@@ -63,9 +124,12 @@ pub(super) fn assemble_lead_html(
     rel_time_raw: &str,
     other_group_count: usize,
 ) -> String {
-    let mut parts = Vec::with_capacity(4);
+    let mut parts = Vec::with_capacity(5);
     parts.push(format!("🎯 <b>{}</b>", escape_html(radar_name_raw)));
     parts.push(escape_html(summary_raw));
+    if let Some(line) = phone_line {
+        parts.push(format!("📞 {}", escape_html(line)));
+    }
 
     let mut bullet_lines = Vec::with_capacity(bullets.len());
     for b in bullets {
@@ -110,7 +174,20 @@ pub(super) fn assemble_lead_html(
 /// - Truncates `summary` and `text`-type field values *before* HTML-escaping when length exceeds 4096.
 pub fn format_lead_alert(input: &LeadAlertInput) -> Result<FormattedLeadAlert, NotifyError> {
     let parsed_permalink = validate_https_permalink(&input.permalink)?;
-    let reply_markup = build_lead_alert_keyboard(&input.lead_id, parsed_permalink.as_str())?;
+    let phones = collect_alert_phones(input);
+    let zalo_phone = phones
+        .iter()
+        .find_map(|p| p.national.as_deref().filter(|n| is_vn_mobile_national(n)));
+    let reply_markup =
+        build_lead_alert_keyboard(&input.lead_id, parsed_permalink.as_str(), zalo_phone)?;
+    let shown_phones = &phones[..phones.len().min(MAX_ALERT_PHONES)];
+    let phone_line = (!shown_phones.is_empty()).then(|| {
+        shown_phones
+            .iter()
+            .map(|p| p.display.as_str())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    });
 
     let mut sorted_defs: Vec<&FieldDef> = input
         .field_defs
@@ -122,6 +199,16 @@ pub fn format_lead_alert(input: &LeadAlertInput) -> Result<FormattedLeadAlert, N
     let mut bullets = Vec::new();
     for def in sorted_defs {
         if let Some(extracted) = input.extracted_fields.get(&def.key) {
+            // A phone already shown on the `📞` line is not repeated in the field list.
+            if def.r#type == FieldType::Phone
+                && extracted
+                    .value
+                    .as_str()
+                    .and_then(alert_phone)
+                    .is_some_and(|p| shown_phones.iter().any(|s| s.key == p.key))
+            {
+                continue;
+            }
             if let Some(formatted_val) = format_field_value(def.r#type, &extracted.value) {
                 bullets.push(PreparedBullet {
                     label: def.label.clone(),
@@ -143,6 +230,7 @@ pub fn format_lead_alert(input: &LeadAlertInput) -> Result<FormattedLeadAlert, N
     let initial_html = assemble_lead_html(
         &input.radar_name,
         &input.summary,
+        phone_line.as_deref(),
         &bullets,
         None,
         &input.group_name,
@@ -170,6 +258,7 @@ pub fn format_lead_alert(input: &LeadAlertInput) -> Result<FormattedLeadAlert, N
         let min_text_html = assemble_lead_html(
             &input.radar_name,
             &input.summary,
+            phone_line.as_deref(),
             &bullets,
             Some(0),
             &input.group_name,
@@ -186,6 +275,7 @@ pub fn format_lead_alert(input: &LeadAlertInput) -> Result<FormattedLeadAlert, N
                 let candidate = assemble_lead_html(
                     &input.radar_name,
                     &input.summary,
+                    phone_line.as_deref(),
                     &bullets,
                     Some(mid),
                     &input.group_name,
@@ -215,6 +305,7 @@ pub fn format_lead_alert(input: &LeadAlertInput) -> Result<FormattedLeadAlert, N
     let zero_joint_html = assemble_lead_html(
         &input.radar_name,
         "",
+        phone_line.as_deref(),
         &bullets,
         Some(0),
         &input.group_name,
@@ -232,6 +323,7 @@ pub fn format_lead_alert(input: &LeadAlertInput) -> Result<FormattedLeadAlert, N
             let candidate = assemble_lead_html(
                 &input.radar_name,
                 &truncated_summary,
+                phone_line.as_deref(),
                 &bullets,
                 Some(mid),
                 &input.group_name,
@@ -261,6 +353,7 @@ pub fn format_lead_alert(input: &LeadAlertInput) -> Result<FormattedLeadAlert, N
         let candidate = assemble_lead_html(
             &input.radar_name,
             "",
+            phone_line.as_deref(),
             &kept_bullets,
             Some(0),
             &input.group_name,
@@ -282,6 +375,7 @@ pub fn format_lead_alert(input: &LeadAlertInput) -> Result<FormattedLeadAlert, N
     let fallback = assemble_lead_html(
         &safe_radar,
         "",
+        phone_line.as_deref(),
         &[],
         Some(0),
         &safe_group,

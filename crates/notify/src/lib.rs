@@ -20,10 +20,10 @@ pub use format::{
     format_domestic_phone, format_field_value, format_lead_alert, format_relative_time_vi,
     format_system_alert_html, format_vietnamese_money, is_in_quiet_hours,
     is_valid_facebook_https_url, parse_feedback_callback_data, validate_callback_data_bytes,
-    validate_https_permalink, DigestLeadItem, FormattedLeadAlert, InlineKeyboardButton,
-    InlineKeyboardMarkup, LeadAlertInput, NotifyDecision, NotifyPolicyCheck, NotifySkipReason,
-    QuietHours, SystemIncidentKind, FLOOD_LEADS_PER_HOUR_THRESHOLD, MAX_CALLBACK_DATA_BYTES,
-    MAX_TELEGRAM_HTML_LEN,
+    validate_https_permalink, validate_zalo_url, DigestLeadItem, FormattedLeadAlert,
+    InlineKeyboardButton, InlineKeyboardMarkup, LeadAlertInput, NotifyDecision, NotifyPolicyCheck,
+    NotifySkipReason, QuietHours, SystemIncidentKind, FLOOD_LEADS_PER_HOUR_THRESHOLD,
+    MAX_CALLBACK_DATA_BYTES, MAX_TELEGRAM_HTML_LEN,
 };
 pub use secrets::{
     redact_secret, telegram_channel_key, webhook_channel_key, InMemorySecretStore,

@@ -25,7 +25,9 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use crate::dto::{CoreEvent, FacebookSessionState, FeedbackLabel, JobFailedEvent, QuietHours};
+use crate::dto::{
+    CoreEvent, FacebookSessionState, FeedbackLabel, JobFailedEvent, LeadStatus, QuietHours,
+};
 use crate::error::{CoreError, CoreResult};
 use crate::license::enforce_plan_limits_on_store;
 use crate::pipeline::{load_lead_dto, run_evaluate_batch_for_version, schedule_evaluate_batch_job};

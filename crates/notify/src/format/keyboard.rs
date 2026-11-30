@@ -29,6 +29,19 @@ impl InlineKeyboardButton {
         })
     }
 
+    /// Creates a `https://zalo.me/<phone>` URL button from a national phone number (digits only).
+    ///
+    /// Only the host `zalo.me` with an all-digit path is accepted; see [`validate_zalo_url`].
+    pub fn zalo(text: impl Into<String>, national_phone: &str) -> Result<Self, NotifyError> {
+        let url = format!("https://zalo.me/{national_phone}");
+        let parsed = validate_zalo_url(&url)?;
+        Ok(Self {
+            text: text.into(),
+            url: Some(parsed.to_string()),
+            callback_data: None,
+        })
+    }
+
     /// Creates a callback button while strictly enforcing `< 64` UTF-8 bytes on `callback_data`.
     pub fn callback(
         text: impl Into<String>,
@@ -84,30 +97,54 @@ pub fn parse_feedback_callback_data(data: &str) -> Option<(&str, &str)> {
     Some((lead_id, action))
 }
 
-/// Builds the initial 3-button inline keyboard for a lead alert (`Mở bài viết`, `✅ Đúng`, `❌ Sai`).
+/// Every feedback/CRM action a lead alert can emit as `fb:<lead_id>:<action>`.
+const LEAD_ALERT_CALLBACK_ACTIONS: [&str; 7] = [
+    "correct",
+    "wrong",
+    "contacted",
+    "irrelevant",
+    "peer",
+    "duplicate",
+    "spam",
+];
+
+/// Builds the initial inline keyboard for a lead alert:
+/// row 1 `Mở bài viết` (+ `💬 Zalo` when `zalo_phone` is a national mobile number),
+/// row 2 `✅ Đúng`, `❌ Sai`, `📞 Đã liên hệ`.
 pub fn build_lead_alert_keyboard(
     lead_id: &str,
     permalink: &str,
+    zalo_phone: Option<&str>,
 ) -> Result<InlineKeyboardMarkup, NotifyError> {
-    // Also pre-validate the longest reason callback ("irrelevant", 10 bytes) so follow-up
-    // reason buttons are guaranteed `< 64` bytes for this `lead_id`.
-    let _ = build_feedback_callback_data(lead_id, "irrelevant")?;
-    let open_btn = InlineKeyboardButton::url("Mở bài viết", permalink)?;
-    let correct_btn = InlineKeyboardButton::callback(
-        "✅ Đúng",
-        build_feedback_callback_data(lead_id, "correct")?,
-    )?;
-    let wrong_btn =
-        InlineKeyboardButton::callback("❌ Sai", build_feedback_callback_data(lead_id, "wrong")?)?;
+    // Pre-validate every follow-up callback (longest is "irrelevant", 10 bytes) so the reason
+    // and confirmation keyboards are guaranteed `< 64` bytes for this `lead_id`.
+    for action in LEAD_ALERT_CALLBACK_ACTIONS {
+        build_feedback_callback_data(lead_id, action)?;
+    }
+    let mut url_row = vec![InlineKeyboardButton::url("Mở bài viết", permalink)?];
+    if let Some(phone) = zalo_phone {
+        url_row.push(InlineKeyboardButton::zalo("💬 Zalo", phone)?);
+    }
+    let action_row = vec![
+        InlineKeyboardButton::callback(
+            "✅ Đúng",
+            build_feedback_callback_data(lead_id, "correct")?,
+        )?,
+        InlineKeyboardButton::callback("❌ Sai", build_feedback_callback_data(lead_id, "wrong")?)?,
+        InlineKeyboardButton::callback(
+            "📞 Đã liên hệ",
+            build_feedback_callback_data(lead_id, "contacted")?,
+        )?,
+    ];
     Ok(InlineKeyboardMarkup {
-        inline_keyboard: vec![vec![open_btn, correct_btn, wrong_btn]],
+        inline_keyboard: vec![url_row, action_row],
     })
 }
 
-/// Builds the 4-reason inline keyboard shown when a user clicks `❌ Sai`, preserving any URL button.
+/// Builds the 4-reason inline keyboard shown when a user clicks `❌ Sai`, preserving every URL button.
 pub fn build_wrong_reasons_keyboard(
     lead_id: &str,
-    existing_url_button: Option<InlineKeyboardButton>,
+    existing_url_buttons: Vec<InlineKeyboardButton>,
 ) -> Result<InlineKeyboardMarkup, NotifyError> {
     let irrelevant = InlineKeyboardButton::callback(
         "Không liên quan",
@@ -125,8 +162,8 @@ pub fn build_wrong_reasons_keyboard(
         InlineKeyboardButton::callback("Rác", build_feedback_callback_data(lead_id, "spam")?)?;
 
     let mut rows = Vec::with_capacity(3);
-    if let Some(url_btn) = existing_url_button {
-        rows.push(vec![url_btn]);
+    if !existing_url_buttons.is_empty() {
+        rows.push(existing_url_buttons);
     }
     rows.push(vec![irrelevant, peer]);
     rows.push(vec![duplicate, spam]);
@@ -135,18 +172,19 @@ pub fn build_wrong_reasons_keyboard(
     })
 }
 
-/// Builds the post-feedback confirmation keyboard (`✅ Đã ghi nhận` or `📝 Đã ghi nhận`),
-/// preserving any original `"Mở bài viết"` URL button.
+/// Builds the post-action confirmation keyboard (`✅ Đã ghi nhận`, `📝 Đã ghi nhận`, or
+/// `📞 Đã liên hệ`), preserving every original URL button (`Mở bài viết`, `💬 Zalo`).
 pub fn build_acknowledged_keyboard(
     ack_label: &str,
-    existing_url_button: Option<InlineKeyboardButton>,
+    existing_url_buttons: Vec<InlineKeyboardButton>,
 ) -> Result<InlineKeyboardMarkup, NotifyError> {
     let ack_btn = InlineKeyboardButton::callback(ack_label, "noop")?;
-    let row = match existing_url_button {
-        Some(url_btn) => vec![url_btn, ack_btn],
-        None => vec![ack_btn],
-    };
+    let mut rows = Vec::with_capacity(2);
+    if !existing_url_buttons.is_empty() {
+        rows.push(existing_url_buttons);
+    }
+    rows.push(vec![ack_btn]);
     Ok(InlineKeyboardMarkup {
-        inline_keyboard: vec![row],
+        inline_keyboard: rows,
     })
 }

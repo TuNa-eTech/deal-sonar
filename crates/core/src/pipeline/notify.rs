@@ -40,7 +40,8 @@ pub(super) fn route_lead_notifications(
 
     // OS desktop notification fallback when Telegram is not configured (`07-notifications-export.md §4`)
     let six_hours_ms = 6 * 3_600_000i64;
-    let local_only = radar_notify.inherit_channels == Some(false) && radar_notify.channel_ids.is_empty();
+    let local_only =
+        radar_notify.inherit_channels == Some(false) && radar_notify.channel_ids.is_empty();
     if (local_only || !has_telegram_configured)
         && settings.os_notifications_enabled
         && !mode.is_silent_or_preview()
@@ -158,6 +159,7 @@ pub(super) fn route_lead_notifications(
                             now_ms: now,
                             other_group_count: lead.also_seen_in.len(),
                             permalink: post.permalink.clone(),
+                            contact_phones: post.extracted_phones.clone(),
                         })?;
                         let req =
                             SendMessageRequest::html(chat_id, alert.html, Some(alert.reply_markup));
