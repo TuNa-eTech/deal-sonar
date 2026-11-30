@@ -31,7 +31,7 @@ function showScalar(v: unknown): string {
 }
 
 /** Ô nhập giá trị, theo kiểu trường và phép so sánh. Không cần viết JSON. */
-const ValueInput: React.FC<{
+export const ValueInput: React.FC<{
   label: string; filter: HardFilter; field?: FieldDef;
   onValue: (value: unknown) => void; onError: (m: string) => void;
 }> = ({ label, filter, field, onValue, onError }) => {

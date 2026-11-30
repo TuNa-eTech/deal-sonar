@@ -1,10 +1,11 @@
 // Preview on real posts, notification setup, and feedback.
 
-import React from "react";
+import React, { useState } from "react";
 import { OperationStatus } from "../OperationStatus";
-import { lifetimeOptions } from "../../lib/format";
-import { formatExtractedFieldValue } from "../../lib/format";
+import { formatExtractedFieldValue, formatLifetime, lifetimeOptions } from "../../lib/format";
+import { describeCondition, describeFilter } from "../../lib/versionDiff";
 import { renderHighlightedPostText } from "../../lib/security";
+import { INTENT_LABELS } from "./constants";
 import type { RadarWizardModel } from "./useRadarWizard";
 import { Badge, Button, Card, Input, Select } from "../ui";
 import { FilterTraceView } from "./FilterTraceView";
@@ -23,8 +24,12 @@ export const StepPreview: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
     previewTab,
     setPreviewTab,
     isEditingActive,
-    step,
-    mode,
+    setStep,
+    setAdvancedOpen,
+    setSourcesOpen,
+    radarName,
+    wantIntent,
+    excludePeers,
     fields,
     setFields,
     sources,
@@ -34,11 +39,16 @@ export const StepPreview: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
     setConfirmedUpgrade,
     previewState,
     previewLoading,
+    suggesting,
     saving,
     previewSeconds,
     previewSyncError,
     previewRunning,
     previewBusy,
+    crawlingForPreview,
+    crawlForPreviewNotice,
+    crawlSelectedSourcesForPreview,
+    refineWithAi,
     stopPreview,
     startPreviewRun,
     handlePreviewFeedback,
@@ -47,12 +57,90 @@ export const StepPreview: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
     missedPostIds,
   } = w;
 
+  const [refineText, setRefineText] = useState("");
+
   const channelScope = (notify.inherit_channels ?? (notify.channel_ids.length === 0))
     ? "default" : notify.channel_ids.length ? "selected" : "local";
   const activeChannels = channels.filter(c => c.state === "ok");
   const selectedSourceNames = sources.filter(source => selectedSourceIds.includes(source.id)).map(source => source.name);
+  const fieldLabels = new Map(fields.map(f => [f.key, f.label]));
+  const filterParts = [
+    ...hardFilters.map(f => describeFilter(f, fieldLabels)),
+    ...(condition ? [describeCondition(condition, fieldLabels)] : []),
+  ];
+  const filterSummary = filterParts.length
+    ? filterParts.join(" · ")
+    : "Không đặt điều kiện cứng (AI đánh giá theo mô tả)";
+
+  const handleRefineSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refineText.trim()) return;
+    void refineWithAi(refineText).then((ok) => {
+      if (ok) setRefineText("");
+    });
+  };
+
   return (
     <div>
+      <section className="radar-plain-summary" aria-label="Tóm tắt Radar">
+        <div className="radar-plain-summary-head">
+          <strong>Tóm tắt Radar</strong>
+          <Button
+            size="sm"
+            disabled={previewBusy || suggesting || saving}
+            onClick={() => {
+              setAdvancedOpen(true);
+              setStep(1);
+            }}
+          >
+            Tùy chỉnh chi tiết
+          </Button>
+        </div>
+        <dl className="radar-plain-summary-grid">
+          <div>
+            <dt>Tên Radar</dt>
+            <dd>{radarName.trim() || "Radar mới"}</dd>
+          </div>
+          <div>
+            <dt>Đang tìm</dt>
+            <dd>{INTENT_LABELS[wantIntent]}</dd>
+          </div>
+          <div>
+            <dt>Loại người cùng nghề</dt>
+            <dd>{excludePeers ? "Có" : "Không"}</dd>
+          </div>
+          <div>
+            <dt>Thời hạn tin</dt>
+            <dd>{formatLifetime(notify.lead_ttl_hours)}</dd>
+          </div>
+          <div>
+            <dt>Nhóm quét</dt>
+            <dd>{selectedSourceNames.length ? selectedSourceNames.join(" · ") : "Chưa chọn nhóm"}</dd>
+          </div>
+          <div>
+            <dt>Điều kiện lọc</dt>
+            <dd>{filterSummary}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <form className="radar-refine-bar" onSubmit={handleRefineSubmit}>
+        <Input
+          type="text"
+          aria-label="Yêu cầu AI chỉnh thêm"
+          placeholder="Yêu cầu AI chỉnh thêm (VD: bỏ quận ngoại thành, chỉ lấy bài có SĐT)..."
+          value={refineText}
+          onChange={(e) => setRefineText(e.target.value)}
+          disabled={suggesting || previewBusy || saving}
+        />
+        <Button
+          type="submit"
+          disabled={suggesting || previewBusy || saving || !refineText.trim()}
+        >
+          {suggesting ? "Đang cập nhật…" : "Cập nhật & xem thử lại"}
+        </Button>
+      </form>
+
       <div className="toolbar-row" style={{ justifyContent: "space-between" }}>
         <div>
           <strong>
@@ -74,6 +162,44 @@ export const StepPreview: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
           {previewLoading ? "Đang chấm thử…" : "↻ Chạy lại xem thử"}
         </Button>
       </div>
+
+      {previewState?.status === "done" && previewState.total_posts === 0 && (
+        <section className="health-banner warning radar-zero-posts" role="status" aria-label="Chưa có bài trong nhóm">
+          <strong>Chưa có bài viết nào được lưu từ các nhóm đã chọn.</strong>
+          <span className="field-hint">
+            DealSonar cần có sẵn bài gần đây trong kho để chấm thử trước khi bật. Hãy quét nhanh nhóm ngay bây giờ hoặc chọn nhóm khác.
+          </span>
+          <div className="radar-zero-posts-actions">
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={crawlingForPreview || previewBusy || saving || !selectedSourceIds.length}
+              onClick={() => void crawlSelectedSourcesForPreview()}
+            >
+              {crawlingForPreview ? "Đang quét nhanh nhóm…" : "Quét nhanh nhóm này ngay"}
+            </Button>
+            <Button
+              size="sm"
+              disabled={previewBusy || saving}
+              onClick={() => void startPreviewRun()}
+            >
+              Chạy lại xem thử
+            </Button>
+            <Button
+              size="sm"
+              disabled={previewBusy || saving}
+              onClick={() => {
+                setAdvancedOpen(true);
+                setSourcesOpen(true);
+                setStep(1);
+              }}
+            >
+              Chọn nhóm khác
+            </Button>
+          </div>
+          {crawlForPreviewNotice && <span className="field-hint">{crawlForPreviewNotice}</span>}
+        </section>
+      )}
 
       {previewState?.status === "done" && previewState.total_posts > 0 && previewState.total_posts < 5 && (
         <p className="field-hint" role="status">Mẫu xem thử còn ít. Đã chấm {previewState.total_posts} bài.</p>
@@ -103,25 +229,25 @@ export const StepPreview: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
       )}
 
       {/* Quality warnings (`02-radar-spec.md §5`) */}
-      {previewState?.warnings.map((w, idx) => (
+      {previewState?.warnings.map((warn, idx) => (
         <div
-          key={`${w.code}-${idx}`}
+          key={`${warn.code}-${idx}`}
           className="health-banner warning"
           style={{ borderRadius: 6, marginBottom: 10 }}
         >
-          <span>{w.message}</span>
-          {w.code === "missing_required_field" && w.field_key && (
+          <span>{warn.message}</span>
+          {warn.code === "missing_required_field" && warn.field_key && (
             <Button
               size="sm"
               onClick={() => {
                 const updated = fields.map((f) =>
-                  f.key === w.field_key ? { ...f, required: false } : f
+                  f.key === warn.field_key ? { ...f, required: false } : f
                 );
                 setFields(updated);
                 void startPreviewRun(updated);
               }}
             >
-              Bỏ bắt buộc «{w.field_label}» & Chạy lại
+              Bỏ bắt buộc «{warn.field_label}» & Chạy lại
             </Button>
           )}
         </div>

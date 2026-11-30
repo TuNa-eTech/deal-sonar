@@ -138,7 +138,7 @@ export const RadarsScreen: React.FC<RadarsScreenProps> = ({
       updatedBody
     );
     setStatusMsg(
-      `Đã lưu bộ luật người dùng (phiên bản r${saved.revision}, origin: "${saved.origin}") và đưa qua cổng kiểm định!`
+      `Đã lưu quy tắc lọc (phiên bản r${saved.revision}) và đưa qua kiểm tra!`
     );
     await loadInspector(detail.radar.id);
   };
@@ -308,18 +308,21 @@ export const RadarsScreen: React.FC<RadarsScreenProps> = ({
 
           <Card className="radar-rules">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontSize: 14 }}>Bộ luật tự động (Ruleset)</strong>
+              <strong style={{ fontSize: 14 }}>Quy tắc lọc nhanh</strong>
               {activeRuleset ? (
-                <Badge tone="success">
-                  r{activeRuleset.revision}, {activeRuleset.state}, nguồn: {activeRuleset.origin}
+                <Badge
+                  tone="success"
+                  title={`r${activeRuleset.revision} · ${activeRuleset.origin}`}
+                >
+                  Đang áp dụng
                 </Badge>
               ) : (
-                <Badge >Chưa có bộ luật (100% qua AI)</Badge>
+                <Badge >Chưa có quy tắc (100% qua AI)</Badge>
               )}
             </div>
 
             <p style={{ margin: "8px 0 12px", fontWeight: 600, color: "var(--primary-hover)" }}>
-              Bộ luật đang tự xử lý {rulePct}% số bài, AI xử lý {aiPct}%
+              Quy tắc tự động xử lý {rulePct}% số bài, AI xử lý {aiPct}%
             </p>
 
             {activeRuleset && (
@@ -380,7 +383,7 @@ export const RadarsScreen: React.FC<RadarsScreenProps> = ({
                 variant="primary" size="sm"
                 onClick={() => void handleSaveUserKeywords()}
               >
-                Lưu chỉnh sửa từ khoá (`origin: user`)
+                Lưu chỉnh sửa từ khoá
               </Button>
               <Button
                 size="sm"

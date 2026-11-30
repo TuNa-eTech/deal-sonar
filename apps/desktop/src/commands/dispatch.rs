@@ -240,6 +240,9 @@ pub async fn invoke_command_json(
                 resume_crawl: resume_crawl.unwrap_or(false),
             }))?)
         }
+        "chrome_set_automatic_scanning" => {
+            to_json(c.chrome_set_automatic_scanning(parse_arg::<bool>(map, "enabled")?)?)
+        }
         "license_get" => to_json(c.license_get()?),
         "license_set" => to_json(c.license_set(&parse_arg::<String>(map, "license_key")?)?),
 

@@ -799,6 +799,12 @@ export interface SuggestFieldsResult {
   assumptions?: string[];
   /** The brief did not say which side to follow; `want_intent` stays "any". */
   side_ambiguous?: boolean;
+  /** Inferred user profession when not specified explicitly. */
+  suggested_user_profession?: string | null;
+  /** Inferred lead lifetime in hours (1..=720). */
+  suggested_lead_ttl_hours?: number | null;
+  /** Inferred notification mode ("instant" | "digest"). */
+  suggested_notify_mode?: "instant" | "digest" | null;
   prefilter_hint: {
     any: string[];
     none: string[];

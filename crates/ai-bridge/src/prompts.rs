@@ -197,6 +197,9 @@ Quy tắc:\n\
 Nếu mô tả có thể hiểu theo cả hai phía (ví dụ tìm xe hay tìm hàng, người cần hay người cung cấp), đặt want_intent=any, side_ambiguous=true và đưa một câu hỏi làm rõ đầu tiên về phía giao dịch. Không tự đoán phía cầu.\n\
 - `exclude_peers`: true chỉ khi mô tả cho thấy người dùng không muốn thấy bài của người cùng nghề/đối thủ; false khi người dùng muốn kết nối, hợp tác hoặc nhận bài từ người cùng nghề, hoặc khi phía giao dịch chưa rõ; bỏ trống nếu mô tả không nói gì.\n\
 - `assumptions`: tối đa 5 giả định ngắn bạn đã phải đặt ra (phía giao dịch, đối tượng bị loại, khu vực, ngân sách...) để người dùng sửa; không lặp lại điều mô tả đã nêu rõ.\n\
+- `suggested_user_profession`: khi `Nghề của người dùng` chưa được nêu rõ, hãy suy luận nghề/vai trò phù hợp nhất của người dùng bằng tiếng Việt ngắn gọn (tối đa 80 ký tự, ví dụ: \"môi giới bất động sản\", \"thợ sửa điện lạnh\", \"nhà tuyển dụng\", \"người thu mua xe cũ\").\n\
+- `suggested_lead_ttl_hours`: số giờ hết hạn thực tế cho một cơ hội thuộc ngành nghề đó (1–720 giờ; ví dụ: 24–48 giờ cho sửa chữa gấp / xe cũ / vận tải ghép hàng, 168 giờ cho thuê nhà/căn hộ, 336 giờ cho tuyển dụng).\n\
+- `suggested_notify_mode`: chọn \"instant\" cho cơ hội nhạy thời gian cần phản hồi nhanh, hoặc \"digest\" cho nhu cầu theo dõi rộng/chậm (tuyển dụng, nghiên cứu thị trường).\n\
 - Khoá trường `key` phải ở dạng snake_case tiếng Anh (`^[a-z][a-z0-9_]{1,30}$`), nhãn `label` và `description` bằng ngôn ngữ của người dùng.\n\
 - Chỉ chọn kiểu trường thuộc 11 kiểu hợp lệ: text, number, money, phone, location, enum, multi_enum, boolean, date, range, url.\n\
 - Với kiểu `enum` hoặc `multi_enum`, bắt buộc cung cấp mảng `options` không rỗng.\n\

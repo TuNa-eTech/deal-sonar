@@ -533,6 +533,15 @@ pub struct SuggestFieldsOutput {
     /// Interpretation choices the user should confirm or edit.
     #[serde(default)]
     pub assumptions: Vec<String>,
+    /// Inferred profession of the user in Vietnamese when not explicitly provided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_user_profession: Option<String>,
+    /// Suggested lead expiry time in hours for this trade (`1..=720`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_lead_ttl_hours: Option<u32>,
+    /// Suggested notification delivery mode (`"instant"` or `"digest"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_notify_mode: Option<String>,
 }
 
 /// User feedback example included in `judge_extract` prompts (`06-ai-bridge.md §5.2`, `02-radar-spec.md §6`).

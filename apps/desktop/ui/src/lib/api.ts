@@ -230,6 +230,8 @@ export const api = {
       extension_id: opts?.extension_id ?? null,
       resume_crawl: opts?.resume_crawl ?? false,
     }),
+  chromeSetAutomaticScanning: (enabled: boolean) =>
+    callCommand<HealthStatus>("chrome_set_automatic_scanning", { enabled }),
   licenseGet: () => callCommand<LicenseStatus>("license_get"),
   licenseSet: (license_key: string) =>
     callCommand<LicenseStatus>("license_set", { license_key }),

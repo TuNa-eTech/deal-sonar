@@ -1,6 +1,8 @@
 // 3. Crawl Policy & Active Hours (`02-extension.md §6.1`)
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { api } from "../../lib/api";
+import type { HealthStatus } from "../../types/ipc";
 import type { SettingsScreenModel } from "./useSettingsScreen";
 import { Button, Input } from "../../components/ui";
 
@@ -9,8 +11,25 @@ export const ScheduleSection: React.FC<{ s: SettingsScreenModel }> = ({ s }) => 
     draft,
     setDraft,
     section,
+    setBanner,
     savePatch,
   } = s;
+
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [togglingAutoScan, setTogglingAutoScan] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .healthGet()
+      .then((h) => {
+        if (!cancelled) setHealth(h);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [section]);
 
   return (
     <div className="settings-section" hidden={section!=="schedule"}>
@@ -112,6 +131,35 @@ export const ScheduleSection: React.FC<{ s: SettingsScreenModel }> = ({ s }) => 
         <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <input
             type="checkbox"
+            checked={health?.automatic_scanning === true}
+            disabled={!health?.extension_connected || togglingAutoScan}
+            onChange={async (e) => {
+              const checked = e.target.checked;
+              setTogglingAutoScan(true);
+              try {
+                const updated = await api.chromeSetAutomaticScanning(checked);
+                setHealth(updated);
+                setBanner({
+                  kind: "ok",
+                  text: checked
+                    ? "Đã bật quét tự động theo lịch."
+                    : "Đã tắt quét tự động (chỉ quét khi bấm Quét ngay).",
+                });
+              } catch (err) {
+                setBanner({
+                  kind: "err",
+                  text: err instanceof Error ? err.message : String(err),
+                });
+              } finally {
+                setTogglingAutoScan(false);
+              }
+            }}
+          />
+          <span>Quét tự động theo lịch</span>
+        </label>
+        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <input
+            type="checkbox"
             checked={draft.launch_at_login}
             onChange={(e) => setDraft((d) => ({ ...d, launch_at_login: e.target.checked }))}
           />
@@ -131,6 +179,11 @@ export const ScheduleSection: React.FC<{ s: SettingsScreenModel }> = ({ s }) => 
           <span>Chỉ quét khi máy rảnh (idle)</span>
         </label>
       </div>
+      {!health?.extension_connected && (
+        <p className="field-hint" style={{ marginTop: -8, marginBottom: 12 }}>
+          Chưa kết nối tiện ích Chrome — hãy mở Chrome và kết nối tiện ích trước khi bật quét tự động theo lịch.
+        </p>
+      )}
 
       <Button
         variant="primary" size="sm"

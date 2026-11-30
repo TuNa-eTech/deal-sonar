@@ -188,6 +188,12 @@ pub(crate) async fn interpret_goal(
         clarifying_questions.push(SIDE_QUESTION.to_string());
     }
 
+    let (suggested_user_profession, suggested_lead_ttl_hours, suggested_notify_mode) =
+        sanitize_goal_inference(
+            out.suggested_user_profession.as_deref(),
+            out.suggested_lead_ttl_hours,
+            out.suggested_notify_mode.as_deref(),
+        );
     let prefilter_hint = out.prefilter_hint.map(|ph| PrefilterHintDto {
         any: ph.any,
         none: ph.none,
@@ -208,5 +214,131 @@ pub(crate) async fn interpret_goal(
         },
         assumptions,
         side_ambiguous,
+        suggested_user_profession,
+        suggested_lead_ttl_hours,
+        suggested_notify_mode,
     })
+}
+
+pub(crate) fn sanitize_goal_inference(
+    profession: Option<&str>,
+    lead_ttl_hours: Option<u32>,
+    notify_mode: Option<&str>,
+) -> (Option<String>, Option<u32>, Option<String>) {
+    let suggested_user_profession = profession.and_then(|prof| {
+        let trimmed = prof.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.chars().take(80).collect())
+        }
+    });
+    let suggested_lead_ttl_hours = lead_ttl_hours.map(|hours| hours.clamp(1, 720));
+    let suggested_notify_mode =
+        notify_mode.and_then(|mode| match mode.trim().to_ascii_lowercase().as_str() {
+            "instant" => Some("instant".to_string()),
+            "digest" => Some("digest".to_string()),
+            _ => None,
+        });
+    (
+        suggested_user_profession,
+        suggested_lead_ttl_hours,
+        suggested_notify_mode,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dealsonar_ai_bridge::MockAiProvider;
+
+    #[test]
+    fn sanitize_goal_inference_truncates_clamps_and_validates() {
+        let long_prof = format!("  {}  ", "ư".repeat(85));
+        let (prof, ttl, mode) =
+            sanitize_goal_inference(Some(&long_prof), Some(1500), Some(" Instant "));
+        assert_eq!(prof.as_deref().map(|s| s.chars().count()), Some(80));
+        assert_eq!(ttl, Some(720));
+        assert_eq!(mode.as_deref(), Some("instant"));
+
+        assert_eq!(
+            sanitize_goal_inference(Some("   "), Some(0), Some("push")),
+            (None, Some(1), None)
+        );
+        assert_eq!(
+            sanitize_goal_inference(None, None, None),
+            (None, None, None)
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn interpret_goal_populates_and_preserves_backward_compatibility() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = CoreServiceBuilder::open_for_test(CoreConfig {
+            data_dir: dir.path().to_owned(),
+            spawn_background_workers: false,
+            ..CoreConfig::default()
+        })
+        .unwrap()
+        .start()
+        .unwrap();
+
+        let repair = core
+            .radar_suggest_fields(SuggestFieldsInput {
+                description: "Tìm thợ sửa máy lạnh ở Quận 1".into(),
+                user_profession: None,
+                template_id: None,
+                language_hint: Some("vi".into()),
+                suggest_sources: false,
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            repair.suggested_user_profession.as_deref(),
+            Some("thợ sửa điện lạnh")
+        );
+        assert_eq!(repair.suggested_lead_ttl_hours, Some(24));
+        assert_eq!(repair.suggested_notify_mode.as_deref(), Some("instant"));
+        core.shutdown().await.unwrap();
+
+        // Legacy AI JSON omitting the 3 new optional fields still succeeds cleanly.
+        let legacy_dir = tempfile::tempdir().unwrap();
+        let mock = MockAiProvider::new();
+        mock.push_json(serde_json::json!({
+            "suggested_name": "Legacy radar",
+            "want_intent": "demand",
+            "fields": [{
+                "key": "topic",
+                "label": "Nhu cầu",
+                "type": "text",
+                "description": "Nhu cầu",
+                "required": true
+            }]
+        }));
+        let legacy_core = CoreServiceBuilder::open_for_test(CoreConfig {
+            data_dir: legacy_dir.path().to_owned(),
+            spawn_background_workers: false,
+            ..CoreConfig::default()
+        })
+        .unwrap()
+        .with_ai_provider(Arc::new(mock))
+        .start()
+        .unwrap();
+
+        let legacy_res = legacy_core
+            .radar_suggest_fields(SuggestFieldsInput {
+                description: "Tìm khách mua đồ cũ".into(),
+                user_profession: None,
+                template_id: None,
+                language_hint: Some("vi".into()),
+                suggest_sources: false,
+            })
+            .await
+            .unwrap();
+        assert_eq!(legacy_res.suggested_name, "Legacy radar");
+        assert_eq!(legacy_res.suggested_user_profession, None);
+        assert_eq!(legacy_res.suggested_lead_ttl_hours, None);
+        assert_eq!(legacy_res.suggested_notify_mode, None);
+        legacy_core.shutdown().await.unwrap();
+    }
 }

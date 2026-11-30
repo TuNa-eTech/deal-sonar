@@ -1,5 +1,7 @@
 import type {
+  AiHealthState,
   ExtractedField,
+  FacebookSessionState,
   FieldDef,
   FieldType,
   LeadStatus,
@@ -50,6 +52,22 @@ export const REJECT_REASON_LABELS: Record<RejectReason, string> = {
   spam: "Bài rác / quảng cáo",
   blocked: "Nằm trong danh sách chặn",
   hard_filter: "Không thoả điều kiện cứng",
+};
+
+export const AI_STATE_LABELS: Record<AiHealthState, string> = {
+  ok: "Sẵn sàng",
+  not_configured: "Chưa kết nối",
+  error: "Đang gặp lỗi",
+  rate_limited: "Tạm hết hạn mức",
+  daily_cap_reached: "Đã đạt giới hạn hôm nay",
+};
+
+export const FACEBOOK_SESSION_LABELS: Record<FacebookSessionState | "unknown", string> = {
+  ok: "Đang hoạt động bình thường",
+  logged_out: "Đã đăng xuất Facebook",
+  checkpoint: "Cần xác minh tài khoản",
+  rate_limited: "Đang tạm giãn nhịp",
+  unknown: "Chưa xác định phiên",
 };
 
 export function formatDomesticPhone(phone: string): string {

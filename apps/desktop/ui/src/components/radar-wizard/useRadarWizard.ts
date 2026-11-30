@@ -5,6 +5,7 @@ import { readWorkspace, saveWorkspace } from "../../lib/workspace";
 import { api, onDesktopEvent } from "../../lib/api";
 import { offerUndo } from "../UndoCenter";
 import { composeTemplateDescription, slugifyFieldKey } from "../../lib/format";
+import { leafIncomplete } from "../../lib/conditionTree";
 import { cleanAssumptions, SIDE_NEUTRAL_PREFIX } from "./constants";
 import type {
   Channel,
@@ -37,11 +38,17 @@ export interface RadarWizardProps {
   onRadarChanged?: () => void;
 }
 
+export type AiProgressStage = 1 | 2 | 3 | null;
+
 interface RadarPreviewPlan {
   name: string;
+  description: string;
+  userProfession: string;
+  notify: RadarNotifyConfig;
   fields: FieldDef[];
   matchPolicy: MatchPolicy;
   sourceIds: string[];
+  sideAmbiguous?: boolean;
 }
 
 export function useRadarWizard({
@@ -68,6 +75,7 @@ export function useRadarWizard({
   // Bài người dùng đánh dấu «Đáng lẽ phải khớp»: giữ lại qua các lần chạy lại để kiểm tra sau khi sửa điều kiện.
   const [missedPostIds,setMissedPostIds]=useState<string[]>([]);
   const [showFields,setShowFields]=useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState<boolean>(Boolean(editRadar || initialTemplate));
   const [templatesOpen,setTemplatesOpen]=useState(!initialTemplate&&!editRadar&&!restored);
   const [answers,setAnswers]=useState<Record<number,string>>({});
   const [readyAck,setReadyAck]=useState(false);
@@ -130,8 +138,11 @@ export function useRadarWizard({
     )
   );
   const [suggesting, setSuggesting] = useState(false);
+  const [aiProgressStage, setAiProgressStage] = useState<AiProgressStage>(null);
   const suggestionInFlight = useRef(false);
   const preparing = useRef(false);
+  const pendingAutoPreviewRef = useRef(false);
+  const autoRanInitialGoal = useRef(false);
   const [analyzedDescription, setAnalyzedDescription] = useState<string | null>(restored?.analyzedDescription ?? null);
   const [clarifyingQuestions, setClarifyingQuestions] = useState<string[]>(restored?.clarifyingQuestions ?? []);
   const [clarifyingDismissed, setClarifyingDismissed] = useState(false);
@@ -144,6 +155,8 @@ export function useRadarWizard({
   const [sourcesOpen, setSourcesOpen] = useState(initialStep === 3);
   const [sourcesManual, setSourcesManual] = useState(restored?.sourcesManual ?? Boolean(editRadar?.radar.source_ids.length));
   const [sourcesSuggested, setSourcesSuggested] = useState(restored?.sourcesSuggested ?? false);
+  const [crawlingForPreview, setCrawlingForPreview] = useState(false);
+  const [crawlForPreviewNotice, setCrawlForPreviewNotice] = useState<string | null>(null);
 
   const [draftRadarId, setDraftRadarId] = useState<string | null>(
     restored?.draftRadarId ?? editRadar?.radar.id ?? null
@@ -161,6 +174,11 @@ export function useRadarWizard({
   const [previewSyncError, setPreviewSyncError] = useState<string | null>(null);
   const previewRunning = previewState?.status === "crawling" || previewState?.status === "evaluating";
   const previewBusy = previewLoading || previewRunning;
+  useEffect(() => {
+    if (!previewBusy && aiProgressStage === 3) {
+      setAiProgressStage(null);
+    }
+  }, [previewBusy, aiProgressStage]);
   const evaluatedSignature=useRef<string|null>(null);
   const definitionSignature=JSON.stringify([description,userProfession,fields,wantIntent,excludePeers,hardFilters,condition,selectedSourceIds]);
   useEffect(()=>{
@@ -234,19 +252,28 @@ export function useRadarWizard({
     }
   };
 
-  const runSuggestFields = async (forceReplace: boolean): Promise<RadarPreviewPlan | null> => {
+  const runSuggestFields = async (
+    forceReplace: boolean,
+    overrideDescription?: string,
+    opts?: { skipUndo?: boolean; keepProgress?: boolean }
+  ): Promise<RadarPreviewPlan | null> => {
     if (suggestionInFlight.current) return null;
-    if (!description.trim()) {
+    const effectiveDescription = overrideDescription ?? description;
+    if (!effectiveDescription.trim()) {
       setErrorMsg("Hãy mô tả điều bạn muốn tìm để AI phân tích.");
       return null;
     }
     suggestionInFlight.current = true;
     setSuggesting(true);
+    setAiProgressStage(1);
     setErrorMsg(null);
+    const stageTimer = !sourcesManual
+      ? window.setTimeout(() => setAiProgressStage((s) => (s === 1 ? 2 : s)), 650)
+      : null;
     try {
       const [res, latestSources] = await Promise.all([
         api.radarSuggestFields({
-          description,
+          description: effectiveDescription,
           user_profession: userProfession || null,
           template_id: mode === "template" ? selectedTemplate?.id ?? null : null,
           language_hint: "vi",
@@ -254,7 +281,8 @@ export function useRadarWizard({
         }),
         sourcesManual ? Promise.resolve(sources) : api.sourceList(),
       ]);
-      const plan = getPreviewPlan();
+      if (!sourcesManual) setAiProgressStage(2);
+      const plan = getPreviewPlan(effectiveDescription);
       if (forceReplace || !fields.length) {
         const previous = { fields, wantIntent, excludePeers, hardFilters, assumptions, sideAmbiguous, condition };
         plan.fields = res.fields.slice(0, maxFields);
@@ -274,8 +302,10 @@ export function useRadarWizard({
         setWantIntent(plan.matchPolicy.want_intent);
         setExcludePeers(peersExcluded);
         setAssumptions(nextAssumptions);
-        setSideAmbiguous(Boolean(res.side_ambiguous));
-        if (fields.length) {
+        const ambiguous = Boolean(res.side_ambiguous);
+        plan.sideAmbiguous = ambiguous;
+        setSideAmbiguous(ambiguous);
+        if (fields.length && !opts?.skipUndo) {
           // The user's manual edits are replaced only on request, and can be brought back.
           offerUndo("Đã cập nhật tiêu chí theo mô tả", async () => {
             setFields(previous.fields);
@@ -289,6 +319,27 @@ export function useRadarWizard({
         }
       }
       if (!radarName.trim()) setRadarName(plan.name = res.suggested_name);
+      if (res.suggested_user_profession?.trim() && !userProfession.trim()) {
+        const inferredProf = res.suggested_user_profession.trim();
+        setUserProfession(inferredProf);
+        plan.userProfession = inferredProf;
+      }
+      if (!editRadar) {
+        let nextNotify = plan.notify;
+        let notifyChanged = false;
+        if (res.suggested_lead_ttl_hours != null) {
+          nextNotify = { ...nextNotify, lead_ttl_hours: res.suggested_lead_ttl_hours };
+          notifyChanged = true;
+        }
+        if (res.suggested_notify_mode === "instant" || res.suggested_notify_mode === "digest") {
+          nextNotify = { ...nextNotify, mode: res.suggested_notify_mode };
+          notifyChanged = true;
+        }
+        if (notifyChanged) {
+          setNotify(nextNotify);
+          plan.notify = nextNotify;
+        }
+      }
       if (!sourcesManual) {
         plan.sourceIds = (res.suggested_source_ids ?? []).filter(id =>
           latestSources.some(source => source.id === id && source.state === "ok"));
@@ -297,17 +348,27 @@ export function useRadarWizard({
         setSourcesSuggested(Boolean(plan.sourceIds.length));
         if (!plan.sourceIds.length) setSourcesOpen(true);
       }
-      setAnalyzedDescription(descriptionKey);
+      const nextKey = JSON.stringify([
+        effectiveDescription.trim(),
+        plan.userProfession.trim(),
+        selectedTemplate?.id ?? null,
+      ]);
+      setAnalyzedDescription(nextKey);
       setClarifyingQuestions(res.clarifying_questions ?? []);
       setClarifyingDismissed(false);
       setAnswers({});
       return plan;
     } catch (err) {
+      setAiProgressStage(null);
       setErrorMsg(err instanceof Error ? err.message : String(err));
       return null;
     } finally {
+      if (stageTimer !== null) window.clearTimeout(stageTimer);
       suggestionInFlight.current = false;
       setSuggesting(false);
+      if (!opts?.keepProgress) {
+        setAiProgressStage(null);
+      }
     }
   };
 
@@ -410,9 +471,15 @@ export function useRadarWizard({
     };
   };
 
-  const getPreviewPlan = (): RadarPreviewPlan => ({
+  const getPreviewPlan = (overrideDescription?: string): RadarPreviewPlan => ({
     name: radarName.trim() || "Radar mới",
-    fields, matchPolicy: currentMatchPolicy(), sourceIds: selectedSourceIds,
+    description: overrideDescription ?? description,
+    userProfession,
+    notify,
+    fields,
+    matchPolicy: currentMatchPolicy(),
+    sourceIds: selectedSourceIds,
+    sideAmbiguous,
   });
 
   const startPreviewRun = async (overrideFields?: FieldDef[], plan = getPreviewPlan()) => {
@@ -422,13 +489,15 @@ export function useRadarWizard({
     attachedPreview.current = false;
     activePreviewId.current = null;
     evaluatedSignature.current = JSON.stringify([
-      description, userProfession, previewFields, plan.matchPolicy.want_intent,
+      plan.description, plan.userProfession, previewFields, plan.matchPolicy.want_intent,
       plan.matchPolicy.exclude_roles.includes("peer"), plan.matchPolicy.hard_filters,
       plan.matchPolicy.condition ?? null, plan.sourceIds,
     ]);
     setPreviewState(null);
     setPreviewSyncError(null);
+    setCrawlForPreviewNotice(null);
     setPreviewLoading(true);
+    setAiProgressStage(3);
     setErrorMsg(null);
     const activeFields = previewFields.map((f, idx) => ({
       ...f,
@@ -440,12 +509,12 @@ export function useRadarWizard({
       let rId = draftRadarId;
       const draftDefinition = {
         name: plan.name,
-        description,
-        user_profession: userProfession.trim() || null,
+        description: plan.description,
+        user_profession: plan.userProfession.trim() || null,
         fields: activeFields,
         match_policy: plan.matchPolicy,
         source_ids: plan.sourceIds,
-        notify,
+        notify: plan.notify,
       };
       if (!rId) {
         const created = await api.radarCreateDraft({
@@ -463,8 +532,8 @@ export function useRadarWizard({
 
       const started = await api.radarPreviewStart({
         radar_id: rId,
-        description,
-        user_profession: userProfession.trim() || null,
+        description: plan.description,
+        user_profession: plan.userProfession.trim() || null,
         fields: activeFields,
         match_policy: plan.matchPolicy,
         source_ids: plan.sourceIds,
@@ -472,6 +541,7 @@ export function useRadarWizard({
       activePreviewId.current = started.preview_id;
       setPreviewState(started);
     } catch (err) {
+      setAiProgressStage(null);
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       startingPreview.current = false;
@@ -522,23 +592,36 @@ export function useRadarWizard({
       return;
     }
     preparing.current = true;
+    pendingAutoPreviewRef.current = false;
     try {
       const needsFields = !fields.length || (!editRadar && mode === "blank"
         && analyzedDescription !== null && analyzedDescription !== descriptionKey);
       const needsSources = !sourcesManual && (!selectedSourceIds.length || analyzedDescription !== descriptionKey);
-      const plan = needsFields || needsSources ? await runSuggestFields(needsFields) : getPreviewPlan();
-      if (!plan) return;
+      const plan = needsFields || needsSources
+        ? await runSuggestFields(needsFields, undefined, { keepProgress: true })
+        : getPreviewPlan();
+      if (!plan) {
+        setAiProgressStage(null);
+        return;
+      }
+      if (plan.sideAmbiguous) {
+        pendingAutoPreviewRef.current = true;
+        setAiProgressStage(null);
+        return;
+      }
       if (!plan.fields.length) {
+        setAiProgressStage(null);
         setErrorMsg("Cần ít nhất một thông tin để Radar trích xuất.");
         return;
       }
       if (plan.matchPolicy.hard_filters.some(filter =>
-        !plan.fields.some(field => field.key === filter.field) ||
-        (filter.op !== "is_empty" && (filter.value == null || filter.value === "")))) {
+        !plan.fields.some(field => field.key === filter.field) || leafIncomplete(filter))) {
+        setAiProgressStage(null);
         setErrorMsg("Hãy kiểm tra các điều kiện bắt buộc và điền giá trị còn thiếu trước khi chạy thử.");
         return;
       }
       if (!plan.sourceIds.length) {
+        setAiProgressStage(null);
         setSourcesOpen(true);
         setErrorMsg(sourcesManual
           ? "Hãy chọn ít nhất một nhóm để chạy xem thử."
@@ -549,6 +632,95 @@ export function useRadarWizard({
       await startPreviewRun(undefined, plan);
     } finally {
       preparing.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (autoRanInitialGoal.current) return;
+    if (initialGoal.trim() && !editRadar && !restored) {
+      autoRanInitialGoal.current = true;
+      void preparePreview();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const refineWithAi = async (instruction: string): Promise<boolean> => {
+    const trimmed = instruction.trim();
+    if (!trimmed || suggesting || previewBusy || saving) return false;
+    const prev = {
+      description,
+      radarName,
+      userProfession,
+      fields,
+      hardFilters,
+      condition,
+      wantIntent,
+      excludePeers,
+      assumptions,
+      sideAmbiguous,
+      analyzedDescription,
+    };
+    const nextDescription = description.trim()
+      ? `${description.trim()}\nBổ sung: ${trimmed}`
+      : trimmed;
+    setDescription(nextDescription);
+    setAnalyzedDescription(null);
+    const plan = await runSuggestFields(true, nextDescription, { skipUndo: true, keepProgress: true });
+    if (!plan) {
+      setAiProgressStage(null);
+      return false;
+    }
+    offerUndo("Đã cập nhật tiêu chí theo yêu cầu mới", async () => {
+      setDescription(prev.description);
+      setRadarName(prev.radarName);
+      setUserProfession(prev.userProfession);
+      setFields(prev.fields);
+      setHardFilters(prev.hardFilters);
+      setCondition(prev.condition);
+      setWantIntent(prev.wantIntent);
+      setExcludePeers(prev.excludePeers);
+      setAssumptions(prev.assumptions);
+      setSideAmbiguous(prev.sideAmbiguous);
+      setAnalyzedDescription(prev.analyzedDescription);
+    });
+    if (plan.sideAmbiguous) {
+      pendingAutoPreviewRef.current = true;
+      setAiProgressStage(null);
+      setStep(1);
+      return true;
+    }
+    if (!plan.sourceIds.length) {
+      setAiProgressStage(null);
+      setSourcesOpen(true);
+      setStep(1);
+      setErrorMsg("AI chưa tìm thấy nhóm phù hợp. Bạn có thể chọn nguồn bên dưới hoặc mở nhóm trên Facebook rồi làm mới danh sách.");
+      return true;
+    }
+    await startPreviewRun(undefined, plan);
+    return true;
+  };
+
+  const crawlSelectedSourcesForPreview = async () => {
+    if (crawlingForPreview || !selectedSourceIds.length) return;
+    setCrawlingForPreview(true);
+    setErrorMsg(null);
+    setCrawlForPreviewNotice(null);
+    try {
+      await Promise.all(selectedSourceIds.map((id) => api.sourceCrawlNow(id, "preview")));
+      const latest = await api.sourceList();
+      setSources(latest);
+      const hasCached = latest.some(
+        (s) => selectedSourceIds.includes(s.id) && s.stored_post_count > 0
+      );
+      setCrawlForPreviewNotice(
+        hasCached
+          ? "Đã lấy được bài mới từ nhóm đã chọn. Bấm «Chạy lại xem thử» để chấm thử ngay."
+          : "Đã gửi yêu cầu quét nhanh tới Chrome. Sau vài giây khi nhóm có bài mới, hãy bấm «Chạy lại xem thử»."
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCrawlingForPreview(false);
     }
   };
 
@@ -743,10 +915,37 @@ export function useRadarWizard({
 
   /** The user answers the "which side?" question: record it and drop the neutral-side note. */
   const chooseSide = (intent: WantIntent) => {
+    const cleanedAssumptions = assumptions.filter(item => !item.startsWith(SIDE_NEUTRAL_PREFIX));
     setWantIntent(intent);
     setSideAmbiguous(false);
     setClarifyingDismissed(true);
-    setAssumptions(items => items.filter(item => !item.startsWith(SIDE_NEUTRAL_PREFIX)));
+    setAssumptions(cleanedAssumptions);
+    if (pendingAutoPreviewRef.current) {
+      pendingAutoPreviewRef.current = false;
+      const nextExcludePeers = !editRadar && intent !== "any" ? true : excludePeers;
+      if (nextExcludePeers !== excludePeers) setExcludePeers(nextExcludePeers);
+      const kept = cleanAssumptions(cleanedAssumptions);
+      const nextPlan: RadarPreviewPlan = {
+        ...getPreviewPlan(),
+        sideAmbiguous: false,
+        matchPolicy: {
+          ...currentMatchPolicy(),
+          want_intent: intent,
+          exclude_roles: nextExcludePeers ? ["peer"] : [],
+          ...(kept.length ? { assumptions: kept } : {}),
+        },
+      };
+      if (!kept.length) delete nextPlan.matchPolicy.assumptions;
+      if (!nextPlan.sourceIds.length) {
+        setSourcesOpen(true);
+        setErrorMsg(sourcesManual
+          ? "Hãy chọn ít nhất một nhóm để chạy xem thử."
+          : "AI chưa tìm thấy nhóm phù hợp. Bạn có thể chọn nguồn bên dưới hoặc mở nhóm trên Facebook rồi làm mới danh sách.");
+      } else {
+        setStep(4);
+        void startPreviewRun(undefined, nextPlan);
+      }
+    }
   };
 
   const goalTemplateId = /bán xe|bán ô tô/i.test(initialGoal) ? "xe-cu.duoi-gia"
@@ -811,6 +1010,8 @@ export function useRadarWizard({
     missedPostIds,
     showFields,
     setShowFields,
+    advancedOpen,
+    setAdvancedOpen,
     templatesOpen,
     setTemplatesOpen,
     answers,
@@ -848,6 +1049,7 @@ export function useRadarWizard({
     setFields,
     suggesting,
     setSuggesting,
+    aiProgressStage,
     clarifyingQuestions,
     setClarifyingQuestions,
     clarifyingDismissed,
@@ -892,6 +1094,10 @@ export function useRadarWizard({
     sourcesOpen,
     setSourcesOpen,
     sourcesSuggested,
+    crawlingForPreview,
+    crawlForPreviewNotice,
+    crawlSelectedSourcesForPreview,
+    refineWithAi,
     stopPreview,
     currentMatchPolicy,
     startPreviewRun,

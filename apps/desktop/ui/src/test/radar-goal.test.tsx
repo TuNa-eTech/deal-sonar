@@ -21,6 +21,7 @@ describe("Radar goal interpretation", () => {
     const user = userEvent.setup();
     await openBlankWizard();
     const dialog = screen.getByRole("dialog", { name: "Trình tạo và sửa Radar" });
+    await user.click(within(dialog).getByRole("button", { name: "Tùy chỉnh chi tiết" }));
     await user.type(within(dialog).getByLabelText("Mô tả nhu cầu"), "Tìm xe tải hoặc tìm hàng chở khu vực Cầu Giấy");
     await user.click(within(dialog).getByRole("button", { name: "Cập nhật tiêu chí" }));
 
@@ -45,6 +46,7 @@ describe("Radar goal interpretation", () => {
     const user = userEvent.setup();
     await openBlankWizard();
     const dialog = screen.getByRole("dialog", { name: "Trình tạo và sửa Radar" });
+    await user.click(within(dialog).getByRole("button", { name: "Tùy chỉnh chi tiết" }));
     await user.type(within(dialog).getByLabelText("Mô tả nhu cầu"), "Tìm người cần thuê căn hộ ở Cầu Giấy");
     await user.click(within(dialog).getByRole("button", { name: "Cập nhật tiêu chí" }));
 
@@ -96,6 +98,7 @@ describe("Radar goal interpretation", () => {
     const broken = { ...sources[0]!, state: "error" as const };
     vi.spyOn(api, "sourceList").mockResolvedValue([broken, ...sources.slice(1)]);
     const dialog = screen.getByRole("dialog", { name: "Trình tạo và sửa Radar" });
+    await user.click(within(dialog).getByRole("button", { name: "Tùy chỉnh chi tiết" }));
     await user.click(within(dialog).getByText("Xem nguồn"));
     await user.click(within(dialog).getByRole("button", { name: "Làm mới danh sách" }));
     const checkbox = await within(dialog).findByRole("checkbox", { name: `Chọn nguồn ${broken.name}` });

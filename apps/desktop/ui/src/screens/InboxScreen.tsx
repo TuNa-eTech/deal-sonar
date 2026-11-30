@@ -15,7 +15,13 @@ import type {
 } from "../types/ipc";
 import { LeadDetailPanel } from "../components/LeadDetailPanel";
 import { NewsFlowStatus } from "../components/NewsFlowStatus";
-import { Badge, Button, Card, Input, Modal, ModalBody, ModalHeader, Select } from "../components/ui";
+import { Badge, Button, Card, Input, Modal, ModalBody, ModalHeader, Select, Textarea } from "../components/ui";
+
+const INBOX_GOAL_EXAMPLES = [
+  "Khách cần thuê căn hộ 2PN ở Cầu Giấy dưới 15 triệu/tháng",
+  "Chủ nhà cần thợ sửa điều hòa tại Hà Nội",
+  "Cá nhân bán xe chính chủ đời từ 2019",
+];
 
 export type LeadQueue = "new" | "working" | "due" | "overdue" | "upcoming" | "expired" | "done" | "all";
 
@@ -65,6 +71,7 @@ interface InboxScreenProps {
   health?: HealthStatus | null;
   refreshToken: number;
   onCreateRadarFromTemplate: (tpl: RadarTemplate | null) => void;
+  onCreateRadarFromGoal?: (goal: string) => void;
   onLeadChanged: () => void;
 }
 
@@ -74,8 +81,10 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   health = null,
   refreshToken,
   onCreateRadarFromTemplate,
+  onCreateRadarFromGoal,
   onLeadChanged,
 }) => {
+  const [goalText, setGoalText] = useState("");
   const [queue, setQueue] = useWorkspace<LeadQueue>("opportunity-queue", "new");
   const [selectedRadarId, setSelectedRadarId] = useWorkspace<string>("opportunity-radar", "");
   const [includeWeak, setIncludeWeak] = useWorkspace<boolean>("opportunity-weak", false);
@@ -226,6 +235,15 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
     );
   };
 
+  const handleGoalSubmit = () => {
+    const trimmed = goalText.trim();
+    if (trimmed && onCreateRadarFromGoal) {
+      onCreateRadarFromGoal(trimmed);
+    } else {
+      onCreateRadarFromTemplate(null);
+    }
+  };
+
   if (radars.length === 0) {
     return (
       <div className="opportunity-start">
@@ -233,24 +251,70 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
           <div>
             <h1 className="screen-title">Cơ hội: Tạo radar đầu tiên</h1>
             <p className="screen-subtitle">
-              Chọn một mẫu theo ngành của bạn. Bạn sẽ thấy radar chấm thử trên bài thật trước khi bật.
+              Chỉ cần mô tả điều bạn muốn tìm bằng 1 câu — AI sẽ tự chọn nhóm, đặt bộ lọc và chấm thử trên bài thật.
             </p>
           </div>
-          <Button variant="primary" onClick={() => onCreateRadarFromTemplate(null)}>
-            + Bắt đầu từ trang trắng
-          </Button>
         </div>
-        <div className="template-grid">
-          {templates.map((tpl) => (
-            <button key={tpl.id} type="button" className="template-card" onClick={() => onCreateRadarFromTemplate(tpl)}>
-              <div style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
-                <Badge tone="primary">{tpl.industry}</Badge>
-                {tpl.seed_ruleset && <Badge tone="success">Chạy được không cần AI</Badge>}
-              </div>
-              <strong style={{ fontSize: 14 }}>{tpl.name}</strong>
-              <span className="field-hint">{tpl.description_template}</span>
-            </button>
-          ))}
+
+        <section className="inbox-goal-hero" aria-label="Tạo radar bằng một câu">
+          <div className="field-group">
+            <label className="field-label" htmlFor="inbox-goal-input">
+              Bạn muốn tìm cơ hội gì?
+            </label>
+            <Textarea
+              id="inbox-goal-input"
+              aria-label="Mô tả nhu cầu tìm kiếm"
+              placeholder="Ví dụ: Khách cần thuê căn hộ 2PN ở Cầu Giấy dưới 15 triệu/tháng…"
+              value={goalText}
+              onChange={(e) => setGoalText(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && goalText.trim()) {
+                  e.preventDefault();
+                  handleGoalSubmit();
+                }
+              }}
+            />
+          </div>
+          <div className="inbox-goal-chips" role="group" aria-label="Ví dụ gợi ý">
+            {INBOX_GOAL_EXAMPLES.map((example) => (
+              <button
+                key={example}
+                type="button"
+                className={`goal-example-chip ${goalText === example ? "selected" : ""}`}
+                aria-pressed={goalText === example}
+                onClick={() => setGoalText(example)}
+              >
+                {example}
+              </button>
+            ))}
+          </div>
+          <div className="inbox-goal-actions">
+            <Button variant="primary" onClick={handleGoalSubmit}>
+              Tạo & xem thử với AI
+            </Button>
+            <span className="field-hint">Nhấn Ctrl+Enter (hoặc Cmd+Enter) để tạo nhanh</span>
+          </div>
+        </section>
+
+        <div className="inbox-templates-section">
+          <div className="inbox-templates-header">
+            <h2>Hoặc bắt đầu nhanh từ mẫu theo ngành</h2>
+            <Button onClick={() => onCreateRadarFromTemplate(null)}>
+              + Bắt đầu từ trang trắng
+            </Button>
+          </div>
+          <div className="template-grid">
+            {templates.map((tpl) => (
+              <button key={tpl.id} type="button" className="template-card" onClick={() => onCreateRadarFromTemplate(tpl)}>
+                <div style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
+                  <Badge tone="primary">{tpl.industry}</Badge>
+                  {tpl.seed_ruleset && <Badge tone="success">Chạy được không cần AI</Badge>}
+                </div>
+                <strong style={{ fontSize: 14 }}>{tpl.name}</strong>
+                <span className="field-hint">{tpl.description_template}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     );

@@ -30,11 +30,17 @@ DealSonar gồm hai phần cài trên cùng một máy: **ứng dụng DealSonar
 
 Không cần bật chế độ nhà phát triển.
 
-## Bước 3. Ghép nối
+## Bước 3. Ghép nối & thiết lập ban đầu
 
-1. Mở ứng dụng DealSonar. Ở màn hình chào, đồng ý điều khoản quyền riêng tư.
-2. Ở **Bước 1: Kết nối Chrome Extension**, bấm **Kiểm tra lại**. Ứng dụng tự khai báo cho Chrome biết tiện ích nào được phép nói chuyện với nó.
-3. Mở Chrome, bấm biểu tượng DealSonar để mở bảng bên cạnh. Trạng thái phải là **Đã kết nối**. Nếu hiện **Mất kết nối**, bấm **Kiểm tra lại** trong ứng dụng rồi bấm **Thử lại** trong bảng bên cạnh.
+1. Mở ứng dụng DealSonar. Ở màn hình chào (**Quyền riêng tư & cách vận hành**), đọc nội dung, đánh dấu đồng ý và bấm **Đồng ý và bắt đầu cài đặt**.
+2. Ở **Bước 1/3**, mô tả ngắn nhu cầu bạn muốn tìm (hoặc chọn một gợi ý mẫu) rồi bấm **Tiếp tục**.
+3. Ở **Bước 2/3**, ứng dụng tự kiểm tra 4 kết nối chính theo thứ tự:
+   - **Chrome**: Đảm bảo Chrome và tiện ích DealSonar đang mở. Nếu chưa nối, mở Chrome, bấm biểu tượng DealSonar để mở bảng bên cạnh; trạng thái phải là **Đã kết nối**. Nếu hiện **Mất kết nối**, bấm **Kiểm tra** lại ở mục Chrome trong ứng dụng rồi bấm **Thử lại** trong bảng bên cạnh.
+   - **Facebook**: Bấm **Mở Facebook trong Chrome**, đăng nhập vào tài khoản Facebook dùng để quét, rồi bấm **Kiểm tra** lại ở mục Facebook.
+   - **AI**: Chọn nhà cung cấp AI (Claude Code, OpenAI Codex hoặc Antigravity) đã cài và đăng nhập CLI trên máy, rồi bấm **Kiểm tra**.
+   - **Quét tự động**: Nếu Chrome đã kết nối nhưng Quét tự động đang tắt, bấm nút **Bật quét tự động** ngay cạnh mục đó để bật lịch quét 1 chạm.
+   - *(Tuỳ chọn)* **Kênh nhận tin**: Có thể bấm **Mở cài đặt thông báo** để kết nối Telegram/webhook ngay (khi xong bấm **Quay lại tiếp tục thiết lập**), hoặc cấu hình sau.
+4. Ở **Bước 3/3**, chọn **Chọn mẫu & Xem thử nhu cầu** để tạo bản nháp Radar và xem thử trên bài thật, hoặc **Vào không gian làm việc** để chuẩn bị sau (vẫn dùng được kể cả khi một số kết nối chưa sẵn sàng).
 
 Giữ ứng dụng DealSonar đang chạy khi muốn quét.
 

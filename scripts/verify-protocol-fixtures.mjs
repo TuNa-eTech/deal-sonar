@@ -29,6 +29,7 @@ const ALL_MESSAGE_TYPES = new Set([
   "crawl.request",
   "crawl.pause",
   "crawl.resume",
+  "crawl.set_automatic",
   "ack",
   "pong",
   "error",
@@ -164,6 +165,9 @@ function validateEnvelope(env, indexLabel) {
     case "crawl.resume":
       assert.deepEqual(p, {}, `${indexLabel}: empty payload must be {}`);
       break;
+    case "crawl.set_automatic":
+      assert.equal(typeof p.enabled, "boolean");
+      break;
   }
 }
 
@@ -189,7 +193,7 @@ for (const [idx, msg] of data.additional_catalog_messages.entries()) {
 assert.deepEqual(
   seenTypes,
   ALL_MESSAGE_TYPES,
-  `Fixtures must cover all 14 v2 message types; missing: ${[
+  `Fixtures must cover all ${ALL_MESSAGE_TYPES.size} v2 message types; missing: ${[
     ...ALL_MESSAGE_TYPES,
   ].filter((t) => !seenTypes.has(t))}`
 );

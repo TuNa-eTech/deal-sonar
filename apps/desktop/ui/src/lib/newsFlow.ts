@@ -3,7 +3,7 @@
 // from Radar creation time.
 
 import type { FirstNewsStatus, HealthStatus } from "../types/ipc";
-import { formatRelativeTime } from "./format";
+import { AI_STATE_LABELS, formatRelativeTime } from "./format";
 
 export type FlowStageId = "not_collected" | "no_match" | "waiting_ai" | "delivery_failed";
 
@@ -102,7 +102,7 @@ export function explainNoNews(
       title: "Chờ AI",
       active: hasRadar && waiting > 0,
       summary: waiting > 0
-        ? `${waiting.toLocaleString("vi-VN")} bài đang chờ AI${aiBroken ? `; AI đang ở trạng thái ${health!.ai_state}` : ""}.`
+        ? `${waiting.toLocaleString("vi-VN")} bài đang chờ AI${aiBroken ? `; AI đang ở trạng thái ${AI_STATE_LABELS[health!.ai_state] ?? health!.ai_state}` : ""}.`
         : "Không có bài nào đang chờ AI.",
       lastSuccessAt: status.last_evaluated_at,
       lastSuccess: lastSuccess(status.last_evaluated_at, "Chưa có bài nào được AI hoặc bộ luật chấm xong", now),

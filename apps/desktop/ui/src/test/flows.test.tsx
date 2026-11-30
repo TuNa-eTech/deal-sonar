@@ -21,7 +21,8 @@ describe("Radar setup and UX flows", () => {
     await user.click(screen.getAllByRole("button", { name: "+ Tạo radar" })[0]!);
     const dialog = await screen.findByRole("dialog", { name: "Trình tạo và sửa Radar" });
 
-    // Step 1: Select "Bài hỏi \"ai biết thợ…\"" template and fill inline placeholders
+    // Step 1: Open detailed setup and select template
+    await user.click(within(dialog).getByRole("button", { name: "Tùy chỉnh chi tiết" }));
     await user.click(within(dialog).getByRole("button", { name: /^Chọn mẫu theo ngành/ }));
     const thoTplBtn = within(dialog).getByRole("button", {
       name: /Dịch vụ nhà cửa/i,
@@ -97,7 +98,7 @@ describe("Radar setup and UX flows", () => {
     await user.click(screen.getAllByRole("button", { name: "+ Tạo radar" })[0]!);
     const dialog = await screen.findByRole("dialog", { name: "Trình tạo và sửa Radar" });
     await user.type(within(dialog).getByLabelText("Mô tả nhu cầu"), "Tìm người cần mua đàn piano cho phòng thu ở Huế");
-    await user.click(within(dialog).getByRole("button", { name: "Chạy xem thử" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo & xem thử với AI" }));
     expect(await within(dialog).findByText(/AI chưa tìm thấy nhóm phù hợp/)).toBeInTheDocument();
     expect(getMockCommandCalls().map(call => call.cmd)).not.toContain("radar_create_draft");
     expect(within(dialog).queryByRole("button", { name: "Bật radar" })).not.toBeInTheDocument();

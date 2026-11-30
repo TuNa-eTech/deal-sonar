@@ -134,6 +134,15 @@ pub struct SuggestFieldsResult {
     /// The brief did not say which side of the trade to follow; `want_intent` stays `any`.
     #[serde(default)]
     pub side_ambiguous: bool,
+    /// Inferred profession of the user in Vietnamese when not explicitly provided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_user_profession: Option<String>,
+    /// Suggested lead expiry time in hours (`1..=720`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_lead_ttl_hours: Option<u32>,
+    /// Suggested notification delivery mode (`"instant"` or `"digest"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_notify_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

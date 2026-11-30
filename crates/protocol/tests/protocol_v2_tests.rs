@@ -32,7 +32,7 @@ fn protocol_constants_match_spec() {
     assert_eq!(NATIVE_HOST_NAME, "com.dealsonar.host");
     assert_eq!(MAX_HOST_TO_EXT_BYTES, 1_048_576);
     assert_eq!(MAX_EXT_TO_HOST_BYTES, 67_108_864);
-    assert_eq!(KNOWN_MESSAGE_TYPES.len(), 14);
+    assert_eq!(KNOWN_MESSAGE_TYPES.len(), 15);
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn spec_section_6_session_wire_exact_match() {
         assert_eq!(reserialized, expected_val);
     }
 
-    // Also verify the shared JSON fixture file covering all 14 message types.
+    // Also verify the shared JSON fixture file covering all 15 message types.
     let fixture_file = include_str!("fixtures/protocol_v2_examples.json");
     let root: Value = serde_json::from_str(fixture_file).unwrap();
     let mut all_msgs = Vec::new();
@@ -70,7 +70,7 @@ fn spec_section_6_session_wire_exact_match() {
             .unwrap()
             .iter(),
     );
-    assert_eq!(all_msgs.len(), 14);
+    assert_eq!(all_msgs.len(), 15);
 
     for fixture_val in all_msgs {
         let raw_bytes = serde_json::to_vec(fixture_val).unwrap();
@@ -111,6 +111,13 @@ fn all_variants_and_empty_payloads_emit_exact_wire_shape() {
     let resume_val = serde_json::to_value(&resume).unwrap();
     assert_eq!(resume_val["type"], json!("crawl.resume"));
     assert_eq!(resume_val["payload"], json!({}));
+
+    let set_auto = Envelope::new(Body::CrawlSetAutomatic { enabled: true });
+    assert!(set_auto.body.is_desktop_to_extension());
+    assert_eq!(set_auto.message_type(), "crawl.set_automatic");
+    let set_auto_val = serde_json::to_value(&set_auto).unwrap();
+    assert_eq!(set_auto_val["type"], json!("crawl.set_automatic"));
+    assert_eq!(set_auto_val["payload"], json!({ "enabled": true }));
 
     // Verify `crawl.pause` with `until: None` emits `"until": null` per `until: number | null`.
     let pause = Envelope::new(Body::CrawlPause {

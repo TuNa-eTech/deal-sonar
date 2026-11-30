@@ -311,6 +311,15 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
     // ------------------------------------------------------------------------
     // 5. Sources (`source_list`, `source_follow`, `source_set_priority`, `source_crawl_now`, `source_unfollow`)
     // ------------------------------------------------------------------------
+    let auto_disconnected_err = invoke_command_json(
+        &state,
+        "chrome_set_automatic_scanning",
+        json!({ "enabled": true }),
+    )
+    .await
+    .expect_err("chrome_set_automatic_scanning must fail when disconnected");
+    assert_eq!(auto_disconnected_err.code(), "validation_error");
+
     let mut ipc_client = IpcStream::connect(&ipc_sock).await.expect("connect ipc");
     write_envelope_async(
         &mut ipc_client,
@@ -326,6 +335,32 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
     .unwrap();
     let _hello_ok = recv_ipc_env(&mut ipc_client).await;
     let _initial_cfg = recv_ipc_env(&mut ipc_client).await;
+
+    let auto_on = invoke_command_json(
+        &state,
+        "chrome_set_automatic_scanning",
+        json!({ "enabled": true }),
+    )
+    .await
+    .expect("chrome_set_automatic_scanning true");
+    assert_eq!(auto_on["automatic_scanning"], json!(true));
+    assert!(auto_on["runtime_checked_at"].is_i64());
+    let auto_on_env = recv_ipc_env(&mut ipc_client).await;
+    assert_eq!(auto_on_env.body, Body::CrawlSetAutomatic { enabled: true });
+
+    let auto_off = invoke_command_json(
+        &state,
+        "chrome_set_automatic_scanning",
+        json!({ "enabled": false }),
+    )
+    .await
+    .expect("chrome_set_automatic_scanning false");
+    assert_eq!(auto_off["automatic_scanning"], json!(false));
+    let auto_off_env = recv_ipc_env(&mut ipc_client).await;
+    assert_eq!(
+        auto_off_env.body,
+        Body::CrawlSetAutomatic { enabled: false }
+    );
 
     write_envelope_async(
         &mut ipc_client,

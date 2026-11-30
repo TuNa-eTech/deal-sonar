@@ -1,10 +1,29 @@
 // Step 3: choose source groups.
 
-import React from "react";
+import React, { useState } from "react";
 import { api } from "../../lib/api";
 import { openSafeSetupUrl } from "../../lib/security";
 import type { RadarWizardModel } from "./useRadarWizard";
 import { Badge, Button, Card, Input } from "../ui";
+
+const ALLOWED_GROUP_URL_PREFIXES = [
+  "https://www.facebook.com/groups/",
+  "https://m.facebook.com/groups/",
+  "https://web.facebook.com/groups/",
+];
+
+function isValidFacebookGroupUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!ALLOWED_GROUP_URL_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
 
 export const StepSources: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
   const {
@@ -18,6 +37,24 @@ export const StepSources: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
     filteredSources,
     totalSelectedFollowed,
   } = w;
+  const [groupUrl, setGroupUrl] = useState("");
+  const [groupUrlError, setGroupUrlError] = useState<string | null>(null);
+  const [groupUrlHint, setGroupUrlHint] = useState<string | null>(null);
+
+  const handleQuickOpenGroup = () => {
+    const trimmed = groupUrl.trim();
+    if (!isValidFacebookGroupUrl(trimmed) || !openSafeSetupUrl(trimmed)) {
+      setGroupUrlHint(null);
+      setGroupUrlError(
+        "Hãy dán đúng link nhóm Facebook (bắt đầu bằng https://www.facebook.com/groups/...)"
+      );
+      return;
+    }
+    setGroupUrlError(null);
+    setGroupUrlHint(
+      "Đã mở nhóm trong Chrome. Sau khi vào nhóm, bấm Làm mới danh sách nếu chưa thấy tự cập nhật."
+    );
+  };
 
   return (
     <div>
@@ -49,9 +86,44 @@ export const StepSources: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
           <Button
             onClick={() => openSafeSetupUrl("https://www.facebook.com/groups/joins/")}
           >
-            Mở trang group của tôi trên Facebook
+            Mở danh sách Group trong Chrome
           </Button>
         </div>
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <strong style={{ fontSize: 13 }}>Mở nhanh link Group Facebook</strong>
+          <Input
+            aria-label="Mở nhanh link Group Facebook"
+            style={{ flex: "1 1 280px" }}
+            placeholder="Dán link group (https://www.facebook.com/groups/...)..."
+            value={groupUrl}
+            onChange={(e) => {
+              setGroupUrl(e.target.value);
+              if (groupUrlError) setGroupUrlError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleQuickOpenGroup();
+              }
+            }}
+          />
+          <Button size="sm" onClick={handleQuickOpenGroup}>
+            Mở trong Chrome
+          </Button>
+        </div>
+        {groupUrlError && (
+          <div role="alert" className="field-hint" style={{ color: "var(--danger)" }}>
+            {groupUrlError}
+          </div>
+        )}
+        {groupUrlHint && (
+          <div role="status" className="field-hint">
+            {groupUrlHint}
+          </div>
+        )}
       </div>
 
       {filteredSources.length === 0 ? (
@@ -63,7 +135,7 @@ export const StepSources: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
             variant="primary"
             onClick={() => openSafeSetupUrl("https://www.facebook.com/groups/joins/")}
           >
-            Mở trang group của tôi trên Facebook
+            Mở danh sách Group trong Chrome
           </Button>
         </Card>
       ) : (

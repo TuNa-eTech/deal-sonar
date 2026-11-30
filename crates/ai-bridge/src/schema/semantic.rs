@@ -7,7 +7,7 @@ use super::*;
 // ============================================================================
 
 pub fn validate_suggest_fields_output(val: &Value) -> Result<SuggestFieldsOutput, AiError> {
-    let parsed: SuggestFieldsOutput = serde_json::from_value(val.clone()).map_err(|e| {
+    let mut parsed: SuggestFieldsOutput = serde_json::from_value(val.clone()).map_err(|e| {
         AiError::InvalidOutput(format!("suggest_fields deserialization error: {e}"))
     })?;
 
@@ -29,6 +29,33 @@ pub fn validate_suggest_fields_output(val: &Value) -> Result<SuggestFieldsOutput
             )));
         }
     }
+
+    parsed.suggested_user_profession = parsed.suggested_user_profession.and_then(|prof| {
+        let trimmed = prof.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.chars().take(80).collect())
+        }
+    });
+    parsed.suggested_lead_ttl_hours = parsed
+        .suggested_lead_ttl_hours
+        .map(|hours| hours.clamp(1, 720));
+    parsed.suggested_notify_mode = match parsed.suggested_notify_mode {
+        None => None,
+        Some(mode) => {
+            let normalized = mode.trim().to_ascii_lowercase();
+            if normalized.is_empty() {
+                None
+            } else if normalized == "instant" || normalized == "digest" {
+                Some(normalized)
+            } else {
+                return Err(AiError::InvalidOutput(format!(
+                    "invalid suggested_notify_mode '{mode}' (expected 'instant' or 'digest')"
+                )));
+            }
+        }
+    };
 
     Ok(parsed)
 }
@@ -284,4 +311,83 @@ pub(super) fn has_nested_quantifier(pattern: &str) -> bool {
     }
 
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::schema::{suggest_fields_schema, validate_json_schema};
+
+    fn minimal_valid_suggest_fields() -> Value {
+        json!({
+            "suggested_name": "Test radar",
+            "want_intent": "demand",
+            "fields": [{
+                "key": "location",
+                "label": "Khu vực",
+                "type": "location",
+                "description": "Khu vực tìm kiếm",
+                "required": false
+            }]
+        })
+    }
+
+    #[test]
+    fn suggest_fields_schema_and_semantic_validator_allow_omitted_or_null_inference_fields() {
+        let schema = suggest_fields_schema();
+
+        let omitted = minimal_valid_suggest_fields();
+        validate_json_schema(&schema, &omitted).unwrap();
+        let parsed = validate_suggest_fields_output(&omitted).unwrap();
+        assert_eq!(parsed.suggested_user_profession, None);
+        assert_eq!(parsed.suggested_lead_ttl_hours, None);
+        assert_eq!(parsed.suggested_notify_mode, None);
+
+        let mut nulled = minimal_valid_suggest_fields();
+        nulled["suggested_user_profession"] = Value::Null;
+        nulled["suggested_lead_ttl_hours"] = Value::Null;
+        nulled["suggested_notify_mode"] = Value::Null;
+        validate_json_schema(&schema, &nulled).unwrap();
+        let parsed_null = validate_suggest_fields_output(&nulled).unwrap();
+        assert_eq!(parsed_null.suggested_user_profession, None);
+        assert_eq!(parsed_null.suggested_lead_ttl_hours, None);
+        assert_eq!(parsed_null.suggested_notify_mode, None);
+    }
+
+    #[test]
+    fn validate_suggest_fields_output_normalizes_and_validates_inference_fields() {
+        let mut val = minimal_valid_suggest_fields();
+        val["suggested_user_profession"] = json!("   ");
+        val["suggested_lead_ttl_hours"] = json!(0);
+        val["suggested_notify_mode"] = json!("  DIGEST ");
+        let parsed = validate_suggest_fields_output(&val).unwrap();
+        assert_eq!(parsed.suggested_user_profession, None);
+        assert_eq!(parsed.suggested_lead_ttl_hours, Some(1));
+        assert_eq!(parsed.suggested_notify_mode.as_deref(), Some("digest"));
+
+        let mut clamped_high = minimal_valid_suggest_fields();
+        clamped_high["suggested_user_profession"] = json!(format!("  {}  ", "a".repeat(95)));
+        clamped_high["suggested_lead_ttl_hours"] = json!(900);
+        clamped_high["suggested_notify_mode"] = json!("instant");
+        let parsed_high = validate_suggest_fields_output(&clamped_high).unwrap();
+        assert_eq!(
+            parsed_high
+                .suggested_user_profession
+                .as_deref()
+                .map(|s| s.chars().count()),
+            Some(80)
+        );
+        assert_eq!(parsed_high.suggested_lead_ttl_hours, Some(720));
+        assert_eq!(
+            parsed_high.suggested_notify_mode.as_deref(),
+            Some("instant")
+        );
+
+        let mut bad_mode = minimal_valid_suggest_fields();
+        bad_mode["suggested_notify_mode"] = json!("sms");
+        assert!(validate_suggest_fields_output(&bad_mode).is_err());
+        assert!(validate_json_schema(&suggest_fields_schema(), &bad_mode).is_err());
+    }
 }

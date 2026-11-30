@@ -25,12 +25,13 @@ pub const KNOWN_MESSAGE_TYPES: &[&str] = &[
     "crawl.request",
     "crawl.pause",
     "crawl.resume",
+    "crawl.set_automatic",
     "ack",
     "pong",
     "error",
 ];
 
-/// Returns `true` if `msg_type` is one of the 14 v2 message types.
+/// Returns `true` if `msg_type` is one of the 15 v2 message types.
 pub fn is_known_message_type(msg_type: &str) -> bool {
     KNOWN_MESSAGE_TYPES.contains(&msg_type)
 }

@@ -10,6 +10,7 @@ import type {
 } from "../../../types/ipc";
 import type { MockCommandTable } from "./types";
 import { nextId } from "../ids";
+import { emitMockEvent } from "../events";
 import { buildPlanLimits } from "../seed";
 import { state } from "../store";
 
@@ -134,6 +135,17 @@ export const settingsCommands: MockCommandTable = {
       message: "Đã ghi file khai báo Native Host và kết nối thành công với Chrome Extension.",
     };
     return res;
+  },
+
+  chrome_set_automatic_scanning: async (args) => {
+    if (!state.health.extension_connected) {
+      throw new Error("Chưa kết nối tiện ích Chrome. Hãy mở Google Chrome có cài DealSonar trước.");
+    }
+    state.health.automatic_scanning = Boolean(args.enabled);
+    state.health.runtime_checked_at = Date.now();
+    state.health.checked_at = Date.now();
+    emitMockEvent("health:changed", structuredClone(state.health));
+    return structuredClone(state.health);
   },
 
   license_get: async () => {

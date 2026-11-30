@@ -83,6 +83,9 @@ pub fn suggest_fields_schema() -> Value {
                 "maxItems": 5,
                 "items": { "type": "string", "minLength": 1 }
             },
+            "suggested_user_profession": { "type": ["string", "null"], "maxLength": 80 },
+            "suggested_lead_ttl_hours": { "type": ["integer", "null"], "minimum": 1, "maximum": 720 },
+            "suggested_notify_mode": { "type": ["string", "null"], "enum": ["instant", "digest", null] },
             "prefilter_hint": {
                 "anyOf": [
                     {

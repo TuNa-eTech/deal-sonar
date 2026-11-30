@@ -1,14 +1,22 @@
 // Step 1: describe the need (template or blank).
 
 import React from "react";
-import type { RadarTemplate, WantIntent } from "../../types/ipc";
+import type { RadarTemplate } from "../../types/ipc";
 import { BLANK_EXAMPLES } from "./constants";
 import { formatLifetime } from "../../lib/format";
 import type { RadarWizardModel } from "./useRadarWizard";
 import { Badge, Button, Input, Textarea } from "../ui";
 
+const SIMPLE_EXAMPLES = [
+  "Khách cần thuê căn hộ 2PN ở Cầu Giấy dưới 15 triệu/tháng",
+  "Chủ nhà cần thợ sửa điều hòa tại Hà Nội",
+  "Cá nhân bán xe chính chủ đời từ 2019",
+];
+
 export const StepDescribe: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
   const {
+    editRadar,
+    advancedOpen,
     templates,
     templatesOpen,
     setTemplatesOpen,
@@ -24,14 +32,65 @@ export const StepDescribe: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
     setUserProfession,
     setWantIntent,
     setFields,
+    setSideAmbiguous,
     selectTemplate,
     goalTemplate,
     startBlank,
     handlePlaceholderChange,
     runSuggestFields,
+    preparePreview,
     suggesting,
     notify,
   } = w;
+
+  const isSimple = !advancedOpen && !editRadar;
+
+  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && description.trim()) {
+      e.preventDefault();
+      void preparePreview();
+    }
+  };
+
+  if (isSimple) {
+    return (
+      <div className="radar-simple-describe">
+        <div className="field-group">
+          <label className="field-label" htmlFor="radar-desc-textarea">
+            Mô tả nhu cầu
+          </label>
+          <Textarea
+            id="radar-desc-textarea"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onKeyDown={handleTextareaKeyDown}
+            placeholder="Ví dụ: Khách cần thuê căn hộ 2PN ở Cầu Giấy dưới 15 triệu/tháng…"
+          />
+          <span className="field-hint">
+            Chỉ cần 1 câu mô tả điều bạn muốn tìm — AI sẽ tự đặt tên, chọn nhóm Facebook, tạo bộ lọc và chấm thử trên bài thật.
+          </span>
+        </div>
+
+        <div className="radar-simple-examples" role="group" aria-label="Ví dụ nhanh">
+          {SIMPLE_EXAMPLES.map((example) => (
+            <button
+              key={example}
+              type="button"
+              className={`goal-example-chip ${description === example ? "selected" : ""}`}
+              aria-pressed={description === example}
+              onClick={() => {
+                setDescription(example);
+                setFields([]);
+                setSideAmbiguous(false);
+              }}
+            >
+              {example}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   const renderInlineTemplateEditor = (tpl: RadarTemplate) => {
     const parts = tpl.description_template.split(/(\{[^}]+\})/g);
@@ -69,6 +128,7 @@ export const StepDescribe: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
           id="radar-desc-textarea"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
+          onKeyDown={handleTextareaKeyDown}
           placeholder="Ví dụ: Tìm người cần thuê căn hộ ở Tân Phú, dưới 8 triệu/tháng…"
         />
       </div>

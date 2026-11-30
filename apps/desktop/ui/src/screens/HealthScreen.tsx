@@ -1,10 +1,15 @@
 import React, { useCallback, useEffect, useState } from "react";
-import {PipelineDiagnosis} from "../components/PipelineDiagnosis";
 import { NewsFlowStatus } from "../components/NewsFlowStatus";
 import { AccountSafetyLog } from "../components/AccountSafetyLog";
 import { OperationStatus } from "../components/OperationStatus";
 import { api } from "../lib/api";
-import { formatExactTime, formatRelativeTime } from "../lib/format";
+import {
+  AI_STATE_LABELS,
+  FACEBOOK_SESSION_LABELS,
+  formatExactTime,
+  formatRelativeTime,
+} from "../lib/format";
+import { openSafeSetupUrl } from "../lib/security";
 import type { AiUsageStats, CrawlRun, FunnelStats, HealthStatus } from "../types/ipc";
 import { FunnelChart } from "../components/FunnelChart";
 import { Badge, Button, Card, Input } from "../components/ui";
@@ -26,6 +31,13 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
   const [diagMsg, setDiagMsg] = useState<string | null>(null);
   const [customExtId, setCustomExtId] = useState("");
   const [pairingMsg, setPairingMsg] = useState<string | null>(null);
+  const [enablingAutoScan, setEnablingAutoScan] = useState(false);
+
+  const AI_PROVIDER_NAMES: Record<string, string> = {
+    claude_cli: "Claude",
+    codex_cli: "Codex",
+    agy_cli: "Antigravity",
+  };
 
   const loadAll = useCallback(async () => {
     const [runs, usage, fn] = await Promise.all([
@@ -87,10 +99,34 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
     );
   };
 
+  const handleEnableAutoScan = async () => {
+    setEnablingAutoScan(true);
+    setCheckResult(null);
+    try {
+      await api.chromeSetAutomaticScanning(true);
+      await onRefreshHealth();
+      setCheckResult({ ok: true, text: "Đã bật quét tự động." });
+    } catch (error) {
+      const message =
+        error && typeof error === "object" && "message" in error
+          ? String(error.message)
+          : String(error);
+      setCheckResult({ ok: false, text: `Không thể bật quét tự động. ${message}` });
+    } finally {
+      setEnablingAutoScan(false);
+    }
+  };
+
   const maxDailyItems = Math.max(
     1,
     ...(aiUsage?.daily.map((d) => d.items) ?? [1])
   );
+
+  const fbSessionState = health?.facebook_session ?? "unknown";
+  const aiState = health?.ai_state ?? "not_configured";
+  const providerLabel = health?.ai_provider
+    ? (AI_PROVIDER_NAMES[health.ai_provider] ?? health.ai_provider)
+    : "chưa chọn";
 
   return (
     <div className="health-workspace">
@@ -98,7 +134,7 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
         <div>
           <h1 className="screen-title">Kết nối & Chẩn đoán</h1>
           <p className="screen-subtitle">
-            Giám sát 4 thành phần cốt lõi, nhật ký quét group và hạn mức gọi CLI AI theo ngày
+            Giám sát 4 thành phần cốt lõi, trạng thái thu thập và kênh nhận tin
           </p>
         </div>
 
@@ -122,11 +158,8 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
         </div>
       )}
 
-      {/* 4 Status Lamps (`03-ux-flows.md §3`) */}
-      <NewsFlowStatus health={health} />
-      <AccountSafetyLog health={health} />
-      <PipelineDiagnosis health={health} onRefresh={onRefreshHealth}/>
-      <OperationStatus health={health}/>
+      {/* Tier 1: Core operational status & 4 connection lamps */}
+      <OperationStatus health={health} onDiagnose={handleRecheck} />
       <div className="connection-ledger">
         <div className="connection-entry">
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
@@ -137,6 +170,18 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
               ? `Đang kết nối (v${health.extension_version ?? "0.2.0"})`
               : "Mất kết nối, cần mở Chrome / bấm Thử lại trong popup tiện ích"}
           </div>
+          {health?.extension_connected && health.automatic_scanning !== true && (
+            <div style={{ marginTop: 8 }}>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={enablingAutoScan}
+                onClick={() => void handleEnableAutoScan()}
+              >
+                {enablingAutoScan ? "Đang bật…" : "Bật quét tự động"}
+              </Button>
+            </div>
+          )}
           {health?.extension_compat && (
             <div className="field-hint" role="status" style={{ marginTop: 6 }}>
               {health.extension_compat.message} {health.extension_compat.action}
@@ -172,10 +217,18 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
             <strong>2. Phiên Facebook</strong>
           </div>
           <div>
-            {health?.facebook_session === "ok"
-              ? "Đang hoạt động bình thường"
-              : `Cần kiểm tra (${health?.facebook_session})`}
+            {FACEBOOK_SESSION_LABELS[fbSessionState] ?? "Chưa xác định phiên"}
           </div>
+          {health?.facebook_session !== "ok" && (
+            <div style={{ marginTop: 8 }}>
+              <Button
+                size="sm"
+                onClick={() => openSafeSetupUrl("https://www.facebook.com/")}
+              >
+                Mở Facebook trong Chrome
+              </Button>
+            </div>
+          )}
           <div className="field-hint">
             Tải trang: {health?.page_loads_last_hour ?? 0}/90 giờ · {health?.page_loads_today ?? 0}
             /900 ngày
@@ -184,12 +237,10 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
 
         <div className="connection-entry">
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-            <strong>3. CLI AI ({health?.ai_provider ?? "chưa chọn"})</strong>
+            <strong>3. Trợ lý AI ({providerLabel})</strong>
           </div>
           <div>
-            {health?.ai_state === "ok"
-              ? "Sẵn sàng chấm bài"
-              : `Trạng thái: ${health?.ai_state}`}
+            {AI_STATE_LABELS[aiState] ?? "Chưa kết nối"}
           </div>
           <div className="field-hint">
             Bài đang chờ AI: {health?.pending_ai_posts ?? 0} bài
@@ -202,8 +253,10 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
           </div>
           <div>
             {health?.telegram_state === "ok"
-              ? `${health.telegram_channel_count} kênh đang nhận tin`
-              : "Chưa cấu hình hoặc lỗi token"}
+              ? `Đang hoạt động (${health.telegram_channel_count} kênh)`
+              : health?.telegram_state === "error"
+                ? "Đang gặp lỗi"
+                : "Chưa kết nối"}
           </div>
           <div className="field-hint">
             Hộp gửi đi chờ: {health?.outbox_pending ?? 0} · Lỗi: {health?.outbox_failed ?? 0}
@@ -211,137 +264,149 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
         </div>
       </div>
 
-      {/* AI Daily Usage & Funnel */}
-      <div className="health-analytics">
-        <Card >
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
-            <strong style={{ fontSize: 14 }}>Mức dùng AI theo ngày (7 ngày qua)</strong>
+      <NewsFlowStatus health={health} compact />
+
+      {/* Tier 2: Collapsed technical details, logs & diagnostics */}
+      <details className="health-advanced" style={{ marginTop: 18 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 14, marginBottom: 12 }}>
+          Chi tiết kỹ thuật, nhật ký & chẩn đoán
+        </summary>
+
+        <NewsFlowStatus health={health} />
+        <AccountSafetyLog health={health} />
+
+        {/* AI Daily Usage & Funnel */}
+        <div className="health-analytics">
+          <Card >
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+              <strong style={{ fontSize: 14 }}>Mức dùng AI theo ngày (7 ngày qua)</strong>
+              {aiUsage && (
+                <Badge tone="primary">
+                  Hôm nay: {aiUsage.today_items.toLocaleString("vi-VN")} /{" "}
+                  {aiUsage.daily_cap.toLocaleString("vi-VN")} bài
+                </Badge>
+              )}
+            </div>
+
             {aiUsage && (
-              <Badge tone="primary">
-                Hôm nay: {aiUsage.today_items.toLocaleString("vi-VN")} /{" "}
-                {aiUsage.daily_cap.toLocaleString("vi-VN")} bài
-              </Badge>
-            )}
-          </div>
-
-          {aiUsage && (
-            <>
-              <div
-                style={{
-                  display: "flex",
-                  gap: 10,
-                  alignItems: "flex-end",
-                  height: 84,
-                  marginBottom: 12,
-                  padding: "6px 8px",
-                  background: "var(--bg-subtle)",
-                  borderRadius: 6,
-                }}
-              >
-                {[...aiUsage.daily].reverse().map((d) => (
-                  <div
-                    key={d.date}
-                    style={{
-                      flex: 1,
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      gap: 4,
-                    }}
-                  >
+              <>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 10,
+                    alignItems: "flex-end",
+                    height: 84,
+                    marginBottom: 12,
+                    padding: "6px 8px",
+                    background: "var(--bg-subtle)",
+                    borderRadius: 6,
+                  }}
+                >
+                  {[...aiUsage.daily].reverse().map((d) => (
                     <div
+                      key={d.date}
                       style={{
-                        width: "100%",
-                        maxWidth: 38,
-                        height: `${Math.max(8, Math.round((d.items / maxDailyItems) * 54))}px`,
-                        background: "var(--primary)",
-                        borderRadius: "4px 4px 0 0",
+                        flex: 1,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: 4,
                       }}
-                      title={`${d.date}: ${d.items} bài (${d.calls} lời gọi)`}
-                    />
-                    <span style={{ fontSize: 12 }} className="text-muted">
-                      {d.date.slice(5)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <table className="crm-table">
-                <thead>
-                  <tr>
-                    <th>Ngày</th>
-                    <th>Lời gọi</th>
-                    <th>Bài chấm</th>
-                    <th>Token (vào / ra)</th>
-                    <th>Tỉ lệ lên AI</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {aiUsage.daily.map((d) => (
-                    <tr key={d.date}>
-                      <td>{d.date}</td>
-                      <td>{d.calls}</td>
-                      <td>{d.items.toLocaleString("vi-VN")}</td>
-                      <td>
-                        {d.input_tokens.toLocaleString("vi-VN")} /{" "}
-                        {d.output_tokens.toLocaleString("vi-VN")}
-                      </td>
-                      <td>{d.ai_escalation_pct}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
-        </Card>
-
-        <FunnelChart stats={funnel} title="Phễu xử lý toàn hệ thống (7 ngày)" />
-      </div>
-
-      {/* Crawl Runs Log */}
-      <div className="health-log">
-        <strong style={{ display: "block", marginBottom: 10, fontSize: 14 }}>
-          Nhật ký các lần quét Group gần nhất (`crawl_runs`)
-        </strong>
-        <div className="table-wrap">
-          <table className="crm-table">
-            <thead>
-              <tr>
-                <th>Thời điểm</th>
-                <th>Group</th>
-                <th>Lý do</th>
-                <th>Chiến lược trích</th>
-                <th>Bài thấy / Bài mới</th>
-                <th>Trạng thái</th>
-              </tr>
-            </thead>
-            <tbody>
-              {crawlRuns.map((run) => (
-                <tr key={run.id}>
-                  <td title={formatExactTime(run.started_at)}>
-                    {formatRelativeTime(run.started_at)}
-                  </td>
-                  <td>{run.source_name}</td>
-                  <td>{run.reason}</td>
-                  <td>
-                    <Badge >{run.strategy ?? "—"}</Badge>
-                  </td>
-                  <td>
-                    {run.posts_seen} thấy · <strong>{run.posts_new} mới</strong>
-                  </td>
-                  <td>
-                    <Badge
                     >
-                      {run.status}
-                    </Badge>
-                    {run.error && <div className="field-hint">{run.error}</div>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      <div
+                        style={{
+                          width: "100%",
+                          maxWidth: 38,
+                          height: `${Math.max(8, Math.round((d.items / maxDailyItems) * 54))}px`,
+                          background: "var(--primary)",
+                          borderRadius: "4px 4px 0 0",
+                        }}
+                        title={`${d.date}: ${d.items} bài (${d.calls} lời gọi)`}
+                      />
+                      <span style={{ fontSize: 12 }} className="text-muted">
+                        {d.date.slice(5)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <table className="crm-table">
+                  <thead>
+                    <tr>
+                      <th>Ngày</th>
+                      <th>Lời gọi</th>
+                      <th>Bài chấm</th>
+                      <th>Token (vào / ra)</th>
+                      <th>Tỉ lệ lên AI</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {aiUsage.daily.map((d) => (
+                      <tr key={d.date}>
+                        <td>{d.date}</td>
+                        <td>{d.calls}</td>
+                        <td>{d.items.toLocaleString("vi-VN")}</td>
+                        <td>
+                          {d.input_tokens.toLocaleString("vi-VN")} /{" "}
+                          {d.output_tokens.toLocaleString("vi-VN")}
+                        </td>
+                        <td>{d.ai_escalation_pct}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </Card>
+
+          <FunnelChart stats={funnel} title="Phễu xử lý toàn hệ thống (7 ngày)" />
         </div>
-      </div>
+
+        {/* Crawl Runs Log */}
+        <div className="health-log">
+          <strong style={{ display: "block", marginBottom: 10, fontSize: 14 }}>
+            Lịch sử quét nhóm gần đây
+          </strong>
+          <div className="table-wrap">
+            <table className="crm-table">
+              <thead>
+                <tr>
+                  <th>Thời điểm</th>
+                  <th>Group</th>
+                  <th>Lý do</th>
+                  <th>Chiến lược trích</th>
+                  <th>Bài thấy / Bài mới</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                {crawlRuns.map((run) => (
+                  <tr key={run.id}>
+                    <td title={formatExactTime(run.started_at)}>
+                      {formatRelativeTime(run.started_at)}
+                    </td>
+                    <td>{run.source_name}</td>
+                    <td>{run.reason}</td>
+                    <td>
+                      <Badge >{run.strategy ?? "—"}</Badge>
+                    </td>
+                    <td>
+                      {run.posts_seen} thấy · <strong>{run.posts_new} mới</strong>
+                    </td>
+                    <td>
+                      <Badge
+                      >
+                        {run.status}
+                      </Badge>
+                      {run.error && <div className="field-hint">{run.error}</div>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
     </div>
   );
 };
