@@ -1,4 +1,5 @@
 pub mod contacts;
+pub mod daily_summary;
 pub mod field_values;
 pub mod journey;
 pub mod leads;
@@ -21,8 +22,9 @@ use rusqlite::functions::FunctionFlags;
 use rusqlite::{params, Connection};
 use thiserror::Error;
 
-pub use models::*;
+pub use daily_summary::{DailyReadCounts, RadarLeadCount};
 pub use journey::JourneySnapshot;
+pub use models::*;
 pub use safety::CrawlDayActivity;
 
 /// Embedded numbered SQL migration definition.

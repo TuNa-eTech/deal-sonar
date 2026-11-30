@@ -220,6 +220,8 @@ export const api = {
     callCommand<{ ok: boolean; message: string }>("telegram_test", {
       channel_id: channel_id ?? null,
     }),
+  dailySummarySendTest: () =>
+    callCommand<{ ok: boolean; message: string }>("daily_summary_send_test"),
   channelList: () => callCommand<Channel[]>("channel_list"),
   channelRemove: (id: string) =>
     callCommand<{ removed: boolean }>("channel_remove", { id }),

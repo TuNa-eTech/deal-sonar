@@ -90,6 +90,17 @@ impl CoreService {
         if let Some(v) = patch.debug_keep_ai_io {
             settings.debug_keep_ai_io = v;
         }
+        if let Some(v) = patch.daily_summary_enabled {
+            settings.daily_summary_enabled = v;
+        }
+        if let Some(v) = patch.daily_summary_time {
+            let Some((h, m)) = crate::workers::parse_summary_time(&v) else {
+                return Err(CoreError::Validation(
+                    "Giờ gửi tổng kết phải có dạng HH:MM, ví dụ 21:00".to_string(),
+                ));
+            };
+            settings.daily_summary_time = format!("{h:02}:{m:02}");
+        }
 
         self.rt.save_settings(&settings)?;
         if ai_config_changed

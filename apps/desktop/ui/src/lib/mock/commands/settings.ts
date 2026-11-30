@@ -89,6 +89,19 @@ export const settingsCommands: MockCommandTable = {
     };
   },
 
+  daily_summary_send_test: async () => {
+    if (!state.channels.some((c) => c.kind === "telegram")) {
+      return {
+        ok: false,
+        message: "Chưa có kênh Telegram nào sẵn sàng. Hãy kết nối Telegram trước.",
+      };
+    }
+    return {
+      ok: true,
+      message: "Đã gửi thử tổng kết hôm nay tới Telegram.",
+    };
+  },
+
   channel_list: async () => {
     return structuredClone(state.channels);
   },

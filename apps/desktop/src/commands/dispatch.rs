@@ -81,8 +81,12 @@ pub async fn invoke_command_json(
         "radar_update" => to_json(c.radar_update(parse_arg(map, "input")?)?),
         "radar_suggest_fields" => to_json(c.radar_suggest_fields(parse_arg(map, "input")?).await?),
         "radar_set_status" => to_json(
-            c.radar_set_status_from_desktop(&parse_arg::<String>(map, "id")?, parse_arg(map, "status")?, map.get("preview_id").and_then(Value::as_str))
-                .await?,
+            c.radar_set_status_from_desktop(
+                &parse_arg::<String>(map, "id")?,
+                parse_arg(map, "status")?,
+                map.get("preview_id").and_then(Value::as_str),
+            )
+            .await?,
         ),
         "radar_preview_start" => to_json(c.radar_preview_start(parse_arg(map, "input")?).await?),
         "radar_preview_cancel" => to_json(
@@ -224,6 +228,7 @@ pub async fn invoke_command_json(
             let channel_id: Option<String> = parse_opt_arg(map, "channel_id")?;
             to_json(c.telegram_test(channel_id.as_deref()).await?)
         }
+        "daily_summary_send_test" => to_json(c.daily_summary_send_test()?),
         "channel_list" => to_json(c.channel_list()?),
         "channel_remove" => to_json(c.channel_remove(&parse_arg::<String>(map, "id")?)?),
         "webhook_add" => {

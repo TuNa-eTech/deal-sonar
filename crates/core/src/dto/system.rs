@@ -466,6 +466,19 @@ pub struct Settings {
     pub crawl_policy: CrawlPolicySettings,
     pub unmatched_retention_days: u32,
     pub debug_keep_ai_io: bool,
+    /// Send one end-of-day summary to Telegram (`HH:MM` local time in `daily_summary_time`).
+    #[serde(default = "default_daily_summary_enabled")]
+    pub daily_summary_enabled: bool,
+    #[serde(default = "default_daily_summary_time")]
+    pub daily_summary_time: String,
+}
+
+fn default_daily_summary_enabled() -> bool {
+    true
+}
+
+fn default_daily_summary_time() -> String {
+    "21:00".to_string()
 }
 
 impl Default for Settings {
@@ -508,6 +521,8 @@ impl Default for Settings {
             crawl_policy: CrawlPolicySettings::default(),
             unmatched_retention_days: 90,
             debug_keep_ai_io: false,
+            daily_summary_enabled: default_daily_summary_enabled(),
+            daily_summary_time: default_daily_summary_time(),
         }
     }
 }
@@ -542,6 +557,8 @@ pub struct SettingsPatch {
     pub crawl_policy: Option<CrawlPolicySettingsPatch>,
     pub unmatched_retention_days: Option<u32>,
     pub debug_keep_ai_io: Option<bool>,
+    pub daily_summary_enabled: Option<bool>,
+    pub daily_summary_time: Option<String>,
 }
 
 pub(super) mod double_option {

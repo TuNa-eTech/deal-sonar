@@ -129,8 +129,7 @@ fn test_endpoint(dir: &std::path::Path, name: &str) -> IpcEndpoint {
 /// The `path` field of a Chrome Native Host manifest. Parsed rather than substring-matched because
 /// JSON escapes Windows path separators (`C:\\Users` is stored as `C:\\\\Users`).
 fn manifest_host_path(manifest_raw: &str) -> String {
-    serde_json::from_str::<Value>(manifest_raw)
-        .expect("manifest is valid JSON")["path"]
+    serde_json::from_str::<Value>(manifest_raw).expect("manifest is valid JSON")["path"]
         .as_str()
         .expect("manifest has a string `path`")
         .to_owned()
@@ -226,6 +225,8 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
         .await
         .expect("settings_get");
     assert_eq!(initial_settings["launch_at_login"], json!(true));
+    assert_eq!(initial_settings["daily_summary_enabled"], json!(true));
+    assert_eq!(initial_settings["daily_summary_time"], json!("21:00"));
 
     let updated_settings = invoke_command_json(
         &state,
@@ -236,12 +237,23 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
                 "onboarding_completed": true,
                 "launch_at_login": false,
                 "daily_ai_post_cap": 1500,
-                "os_notifications_enabled": true
+                "os_notifications_enabled": true,
+                "daily_summary_enabled": false,
+                "daily_summary_time": "7:30"
             }
         }),
     )
     .await
     .expect("settings_set must succeed even if autostart returns non-fatal error");
+    assert_eq!(updated_settings["daily_summary_enabled"], json!(false));
+    assert_eq!(updated_settings["daily_summary_time"], json!("07:30"));
+    assert!(invoke_command_json(
+        &state,
+        "settings_set",
+        json!({ "patch": { "daily_summary_time": "25:00" } }),
+    )
+    .await
+    .is_err());
     assert_eq!(updated_settings["privacy_consent_accepted"], json!(true));
     assert_eq!(updated_settings["launch_at_login"], json!(false));
     assert_eq!(autostart_calls.lock().unwrap().as_slice(), &[false]);
@@ -569,8 +581,11 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
     .expect_err("a draft must be reviewed before desktop activation");
     assert!(activation_without_preview.to_string().contains("xem thử"));
     // The rest of this test exercises IPC ingestion with a radar fixture.
-    state.core().radar_set_status(&radar_id, dealsonar_core::dto::RadarStatus::Active)
-        .await.expect("activate fixture for pipeline");
+    state
+        .core()
+        .radar_set_status(&radar_id, dealsonar_core::dto::RadarStatus::Active)
+        .await
+        .expect("activate fixture for pipeline");
 
     let _cfg_after_active = recv_ipc_env(&mut ipc_client).await;
 
@@ -992,6 +1007,11 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
         .await
         .expect("telegram_test");
     assert_eq!(tg_test["ok"], json!(true));
+
+    let summary_test = invoke_command_json(&state, "daily_summary_send_test", json!({}))
+        .await
+        .expect("daily_summary_send_test");
+    assert_eq!(summary_test["ok"], json!(true));
 
     let secret_wh = "whsec_TopSecretHmacKey987654";
     let wh_ch = invoke_command_json(

@@ -967,6 +967,8 @@ export function createInitialState(): MockState {
       },
       unmatched_retention_days: 30,
       debug_keep_ai_io: false,
+      daily_summary_enabled: true,
+      daily_summary_time: "21:00",
     },
     license: {
       plan: "personal",

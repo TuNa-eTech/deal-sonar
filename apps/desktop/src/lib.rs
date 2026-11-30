@@ -237,6 +237,7 @@ pub fn run() {
             commands::ai_set_provider,
             commands::telegram_set_token,
             commands::telegram_test,
+            commands::daily_summary_send_test,
             commands::channel_list,
             commands::channel_remove,
             commands::webhook_add,

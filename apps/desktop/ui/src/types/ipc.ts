@@ -713,6 +713,9 @@ export interface Settings {
   crawl_policy: CrawlPolicySettings;
   unmatched_retention_days: number;
   debug_keep_ai_io: boolean;
+  daily_summary_enabled: boolean;
+  /** `HH:MM`, local time. */
+  daily_summary_time: string;
 }
 
 export type PlanTier = "personal" | "pro";

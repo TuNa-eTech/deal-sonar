@@ -107,6 +107,24 @@ impl CoreService {
         }
     }
 
+    /// Queue today's summary to Telegram on demand ("Gửi thử tổng kết"). Does not count as the
+    /// day's scheduled summary.
+    pub fn daily_summary_send_test(&self) -> CoreResult<TelegramTestResult> {
+        self.ensure_not_shutting_down()?;
+        let queued = crate::workers::queue_daily_summary(&self.rt, now_ms())?;
+        if queued == 0 {
+            return Ok(TelegramTestResult {
+                ok: false,
+                message: "Chưa có kênh Telegram nào sẵn sàng. Hãy kết nối Telegram trước."
+                    .to_string(),
+            });
+        }
+        Ok(TelegramTestResult {
+            ok: true,
+            message: "Đã gửi thử tổng kết hôm nay tới Telegram.".to_string(),
+        })
+    }
+
     pub fn channel_list(&self) -> CoreResult<Vec<Channel>> {
         let records = self.rt.store.channel_list()?;
         let bot_username: Option<String> = self.rt.store.get_setting("telegram.bot_username")?;

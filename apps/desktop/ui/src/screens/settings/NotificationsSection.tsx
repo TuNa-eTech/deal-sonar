@@ -209,6 +209,50 @@ export const NotificationsSection: React.FC<{ s: SettingsScreenModel }> = ({ s }
           </div>
         </div>
         <div>
+          <label className="field-label" htmlFor="daily-summary-enabled">
+            Tin tổng kết cuối ngày
+          </label>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              id="daily-summary-enabled"
+              type="checkbox"
+              checked={draft.daily_summary_enabled}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, daily_summary_enabled: e.target.checked }))
+              }
+            />
+            <span>Gửi một tin tổng kết mỗi ngày lúc</span>
+            <Input
+              type="time"
+              aria-label="Giờ gửi tin tổng kết"
+              disabled={!draft.daily_summary_enabled}
+              value={draft.daily_summary_time}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, daily_summary_time: e.target.value }))
+              }
+            />
+            <Button
+              size="sm"
+              onClick={async () => {
+                setTgError(null);
+                try {
+                  const res = await api.dailySummarySendTest();
+                  setBanner({ kind: res.ok ? "ok" : "err", text: res.message });
+                } catch (err) {
+                  const message = err instanceof Error ? err.message : String(err);
+                  setTgError(message);
+                  setBanner({ kind: "err", text: message });
+                }
+              }}
+            >
+              Gửi thử tổng kết
+            </Button>
+          </div>
+          <div className="field-hint">
+            Có cả khi hôm đó không có tin khớp, để bạn biết app vẫn đang chạy.
+          </div>
+        </div>
+        <div>
           <label className="field-label">Thông báo hệ điều hành</label>
           <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 8 }}>
             <input
@@ -232,6 +276,8 @@ export const NotificationsSection: React.FC<{ s: SettingsScreenModel }> = ({ s }
             quiet_hours_enabled: draft.quiet_hours_enabled,
             quiet_hours: draft.quiet_hours,
             os_notifications_enabled: draft.os_notifications_enabled,
+            daily_summary_enabled: draft.daily_summary_enabled,
+            daily_summary_time: draft.daily_summary_time,
           })
         }
       >

@@ -4,12 +4,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::types::{ExtractedField, FieldDef, FieldType, NotifyError};
 
+mod daily_summary;
 mod digest;
 mod keyboard;
 mod lead_alert;
 mod policy;
 mod values;
 
+pub use daily_summary::*;
 pub use digest::*;
 pub use keyboard::*;
 pub use lead_alert::*;
