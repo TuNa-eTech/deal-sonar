@@ -433,6 +433,22 @@ export interface ExtensionCompat {
   action: string;
 }
 
+/** Why DealSonar stopped scanning for a while: the app was closed, or the computer slept. */
+export type AbsenceKind = "app_closed" | "sleep";
+
+/** A missed stretch inside active hours (Unix ms) and the progress of the catch-up scan after it. */
+export interface AbsenceNotice {
+  id: string;
+  kind: AbsenceKind;
+  from: number;
+  to: number;
+  /** Milliseconds of the stretch that fell inside active hours. */
+  active_ms: number;
+  catchup: "scanning" | "done";
+  groups_scanned: number;
+  groups_total: number;
+}
+
 export interface HealthStatus {
   automatic_scanning?: boolean | null;
   next_crawl_at?: number | null;
@@ -457,6 +473,8 @@ export interface HealthStatus {
   outbox_pending: number;
   outbox_failed: number;
   flood_radars: Array<{ radar_id: string; radar_name: string; leads_last_hour: number }>;
+  /** Latest missed stretch until the user closes it; absent when nothing was missed. */
+  absence?: AbsenceNotice | null;
   checked_at: number;
 }
 

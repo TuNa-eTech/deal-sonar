@@ -2,10 +2,19 @@
 
 import type { AccountSafetyReport, AiUsageStats, FirstNewsStatus } from "../../../types/ipc";
 import type { MockCommandTable } from "./types";
+import { emitMockEvent } from "../events";
 import { state } from "../store";
 
 export const healthCommands: MockCommandTable = {
   health_get: async () => {
+    return structuredClone(state.health);
+  },
+
+  absence_dismiss: async (args) => {
+    if (state.health.absence?.id === args.id) {
+      state.health = { ...state.health, absence: null, checked_at: Date.now() };
+      emitMockEvent("health:changed", structuredClone(state.health));
+    }
     return structuredClone(state.health);
   },
 

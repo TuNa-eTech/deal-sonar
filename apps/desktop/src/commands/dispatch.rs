@@ -248,6 +248,7 @@ pub async fn invoke_command_json(
 
         // 9. Health, Diagnostics, Data Lifecycle, External URL
         "health_get" => to_json(c.health_get()?),
+        "absence_dismiss" => to_json(c.absence_dismiss(&parse_arg::<String>(map, "id")?)?),
         "first_news_status" => to_json(c.first_news_status()?),
         "account_safety_report" => {
             let days: Option<u32> = parse_opt_arg(map, "days")?;

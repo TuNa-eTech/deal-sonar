@@ -36,11 +36,13 @@ use crate::preview_rules::{
 };
 use crate::state::{start_of_local_day_ms, CoreRuntime};
 
+mod absence;
 mod health;
 mod jobs;
 mod outbox;
 mod telegram_poller;
 
+pub use absence::*;
 pub use health::*;
 pub use jobs::*;
 pub use outbox::*;

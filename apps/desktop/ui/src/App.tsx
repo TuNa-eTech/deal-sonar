@@ -360,6 +360,9 @@ export const App: React.FC = () => {
             const hl = await api.healthGet();
             setHealth(hl);
           }}
+          onDismissAbsence={async (id) => {
+            setHealth(await api.absenceDismiss(id));
+          }}
           onEnableAutoScan={async () => {
             const hl = await api.chromeSetAutomaticScanning(true);
             setHealth(hl);

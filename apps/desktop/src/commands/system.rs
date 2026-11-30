@@ -25,6 +25,14 @@ pub async fn health_get(state: State<'_, DesktopState>) -> Result<HealthStatus, 
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn absence_dismiss(
+    state: State<'_, DesktopState>,
+    id: String,
+) -> Result<HealthStatus, CommandError> {
+    Ok(state.core().absence_dismiss(&id)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn first_news_status(
     state: State<'_, DesktopState>,
 ) -> Result<FirstNewsStatus, CommandError> {

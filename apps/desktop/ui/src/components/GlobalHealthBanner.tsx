@@ -1,6 +1,6 @@
 import React from "react";
 import type { HealthStatus } from "../types/ipc";
-import { formatExactTime } from "../lib/format";
+import { formatAbsenceMessage, formatExactTime } from "../lib/format";
 import { openSafeSetupUrl } from "../lib/security";
 import { Button } from "./ui";
 
@@ -12,6 +12,8 @@ interface GlobalHealthBannerProps {
   onEnableAutoScan?: () => void;
   onOpenRadars: () => void;
   onOpenHealth?: () => void;
+  /** Closes the "máy đã tắt hoặc ngủ" notice for good (it does not come back for the same absence). */
+  onDismissAbsence?: (id: string) => void;
 }
 
 export const GlobalHealthBanner: React.FC<GlobalHealthBannerProps> = ({
@@ -22,6 +24,7 @@ export const GlobalHealthBanner: React.FC<GlobalHealthBannerProps> = ({
   onEnableAutoScan,
   onOpenRadars,
   onOpenHealth,
+  onDismissAbsence,
 }) => {
   if (!health) return null;
 
@@ -148,6 +151,21 @@ export const GlobalHealthBanner: React.FC<GlobalHealthBannerProps> = ({
         <Button size="sm" onClick={onOpenRadars}>
           Xem radar
         </Button>
+      </div>
+    );
+  }
+
+  // 5. The machine or app was off during active hours: say what was missed and how the catch-up goes.
+  if (health.absence) {
+    const { id, catchup } = health.absence;
+    banners.push(
+      <div key="absence" className="health-banner info" role="status" data-catchup={catchup}>
+        <span>{formatAbsenceMessage(health.absence)}</span>
+        {onDismissAbsence && (
+          <Button size="sm" onClick={() => onDismissAbsence(id)}>
+            Đóng
+          </Button>
+        )}
       </div>
     );
   }

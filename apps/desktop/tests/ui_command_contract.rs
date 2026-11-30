@@ -1012,6 +1012,17 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
         .await
         .expect("health_get");
     assert_eq!(health["extension_connected"], json!(true));
+    assert!(
+        health.get("absence").is_none(),
+        "no absence notice without a missed stretch"
+    );
+
+    // Closing the absence notice returns the refreshed health (an unknown id changes nothing).
+    let after_dismiss =
+        invoke_command_json(&state, "absence_dismiss", json!({ "id": "absence-none" }))
+            .await
+            .expect("absence_dismiss");
+    assert_eq!(after_dismiss["extension_connected"], json!(true));
 
     // The first-run journey keeps install time apart from Radar creation and activation.
     let journey = invoke_command_json(&state, "first_news_status", json!({}))

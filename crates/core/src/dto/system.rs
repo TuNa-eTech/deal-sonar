@@ -191,7 +191,43 @@ pub struct HealthStatus {
     pub outbox_pending: usize,
     pub outbox_failed: usize,
     pub flood_radars: Vec<FloodRadarInfo>,
+    /// The latest stretch inside active hours when the machine or DealSonar was off, until the
+    /// user closes it. `None` when nothing was missed or the notice was dismissed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absence: Option<AbsenceNotice>,
     pub checked_at: i64,
+}
+
+/// Why DealSonar stopped scanning for a while.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AbsenceKind {
+    /// The app was not running: the last "still alive" mark was old at startup.
+    AppClosed,
+    /// The app kept running but its clock jumped: the computer slept.
+    Sleep,
+}
+
+/// Progress of the catch-up scan that follows an absence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AbsenceCatchup {
+    Scanning,
+    Done,
+}
+
+/// A missed stretch (`from`..`to`, Unix ms) and how far the catch-up scan has got.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AbsenceNotice {
+    pub id: String,
+    pub kind: AbsenceKind,
+    pub from: i64,
+    pub to: i64,
+    /// Milliseconds of the stretch that fell inside active hours (the part that was really missed).
+    pub active_ms: i64,
+    pub catchup: AbsenceCatchup,
+    pub groups_scanned: usize,
+    pub groups_total: usize,
 }
 
 /// Facts about the path from install to the first real lead, for the first-run guide and the

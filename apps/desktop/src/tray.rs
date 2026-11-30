@@ -212,6 +212,7 @@ mod tests {
             outbox_pending: 0,
             outbox_failed: 0,
             flood_radars: Vec::new(),
+            absence: None,
             checked_at: 1_700_000_000_000,
         }
     }

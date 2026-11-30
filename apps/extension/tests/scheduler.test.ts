@@ -357,3 +357,78 @@ describe("Crawl Scheduler & Immutable Hard Safety Caps (`02-extension.md §5–6
     }, t0 + 4 * ONE_HOUR_MS + 2_000);
   });
 });
+
+describe("Catch-up after the computer wakes (overdue groups)", () => {
+  const SLEEP_START = new Date("2026-11-12T10:00:00").getTime();
+  const WAKE = SLEEP_START + 3 * ONE_HOUR_MS;
+
+  function overdueState(groups: number, maxLoadsPerHour: number): ExtensionStorageState {
+    const state = makeConnectedState(SLEEP_START);
+    state.config.policy.max_loads_per_hour = maxLoadsPerHour;
+    state.config.policy.active_hours = { from: "00:00", to: "24:00" };
+    state.config.plan.entries = Array.from({ length: groups }, (_, i) => ({
+      source_ref: { platform: "facebook" as const, kind: "group" as const, external_id: `g${i}` },
+      interval_s: 900,
+      priority: 0,
+      max_posts_per_visit: 30,
+    }));
+    // Every group fell due while the machine slept, the later ones the more recently.
+    state.source_states = {};
+    for (let i = 0; i < groups; i++) {
+      state.source_states[`g${i}`] = {
+        last_crawl_at: SLEEP_START - ONE_HOUR_MS,
+        next_due_at: SLEEP_START + (groups - i) * 60_000,
+        inaccessible: false,
+      };
+    }
+    return state;
+  }
+
+  /** What the extension does on each scheduler tick: one eligible group, earliest due first. */
+  function runTicks(state: ExtensionStorageState, from: number, ticks: number, stepMs: number) {
+    const scanned: Array<{ id: string; at: number }> = [];
+    let now = from;
+    for (let i = 0; i < ticks; i++, now += stepMs) {
+      if (!checkCrawlEligibility(state, now).allowed) continue;
+      const due = selectNextDueSource(state, now);
+      if (!due) break;
+      const id = due.source_ref.external_id;
+      recordPageLoad(state, now);
+      const src = state.source_states[id]!;
+      src.last_crawl_at = now;
+      src.next_due_at = computeNextDueAt(now, due, state.config.policy, state, () => 0.5);
+      scanned.push({ id, at: now });
+    }
+    return scanned;
+  }
+
+  it("scans every overdue group once, earliest due first, one at a time", () => {
+    const state = overdueState(8, 60);
+    const scanned = runTicks(state, WAKE, 20, 2_000);
+    // g7 fell due first (smallest next_due_at), g0 last.
+    expect(scanned.map((s) => s.id)).toEqual(["g7", "g6", "g5", "g4", "g3", "g2", "g1", "g0"]);
+    expect(new Set(scanned.map((s) => s.id)).size).toBe(8);
+    for (let i = 1; i < scanned.length; i++) {
+      expect(scanned[i]!.at).toBeGreaterThan(scanned[i - 1]!.at);
+    }
+    expect(selectNextDueSource(state, WAKE + 60_000)).toBeNull();
+  });
+
+  it("never exceeds the hourly load cap or the 4-minute per-group minimum while catching up", () => {
+    const state = overdueState(80, 60);
+    const scanned = runTicks(state, WAKE, 2_000, 2_000); // about 67 minutes of ticks
+    const firstHour = scanned.filter((s) => s.at < WAKE + ONE_HOUR_MS);
+    expect(firstHour.length).toBeLessThanOrEqual(60);
+    expect(checkCrawlEligibility(state, WAKE + 59 * 60_000)).toMatchObject({
+      allowed: false,
+      reason: "hourly_cap_reached",
+    });
+    const byGroup = new Map<string, number[]>();
+    for (const s of scanned) byGroup.set(s.id, [...(byGroup.get(s.id) ?? []), s.at]);
+    for (const times of byGroup.values()) {
+      for (let i = 1; i < times.length; i++) {
+        expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(HARD_MIN_SOURCE_INTERVAL_MS);
+      }
+    }
+  });
+});

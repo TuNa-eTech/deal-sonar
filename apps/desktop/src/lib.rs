@@ -245,6 +245,7 @@ pub fn run() {
             commands::license_get,
             commands::license_set,
             commands::health_get,
+            commands::absence_dismiss,
             commands::first_news_status,
             commands::account_safety_report,
             commands::crawl_run_list,

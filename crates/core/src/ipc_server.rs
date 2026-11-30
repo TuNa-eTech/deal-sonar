@@ -512,6 +512,10 @@ fn handle_body(
                 }
             }
 
+            // Count this scan toward a running catch-up before health is recomputed.
+            if let Err(err) = crate::workers::refresh_absence_catchup(rt, now) {
+                tracing::warn!(error = %err, "catch-up progress update failed");
+            }
             rt.emit(CoreEvent::CrawlFinished(rt.crawl_run_to_dto(&run_record)));
             rt.emit_health_if_changed(now)?;
 

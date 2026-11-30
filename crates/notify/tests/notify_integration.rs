@@ -634,6 +634,15 @@ fn digest_system_alerts_rate_limiter_and_notify_policy() {
         format_system_alert_html(&SystemIncidentKind::ExtractorBroken, true)
             .contains("Đã khôi phục")
     );
+    let absence_msg = format_system_alert_html(
+        &SystemIncidentKind::AbsenceCatchup {
+            summary: "Máy đã tắt hoặc ngủ từ 22:10 đến 07:05. Đã quét bù 14/18 group <ok>"
+                .to_string(),
+        },
+        false,
+    );
+    assert!(absence_msg.starts_with("⚠️ <b>Cảnh báo hệ thống</b>"));
+    assert!(absence_msg.contains("Đã quét bù 14/18 group &lt;ok&gt;"));
 
     // Rate limiter: 1 msg/sec per chat + 20 msg/min for group chat_id < 0
     let limiter = ChatRateLimiter::new();

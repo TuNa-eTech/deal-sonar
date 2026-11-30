@@ -636,6 +636,7 @@ impl CoreRuntime {
             outbox_pending,
             outbox_failed,
             flood_radars,
+            absence: crate::workers::current_absence_notice(&self.store)?,
             checked_at: now,
         })
     }

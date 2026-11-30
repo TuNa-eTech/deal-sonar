@@ -238,6 +238,7 @@ export const api = {
 
   // --- Health & Diagnostics ---
   healthGet: () => callCommand<HealthStatus>("health_get"),
+  absenceDismiss: (id: string) => callCommand<HealthStatus>("absence_dismiss", { id }),
   firstNewsStatus: () => callCommand<FirstNewsStatus>("first_news_status"),
   accountSafetyReport: (days = 30) => callCommand<AccountSafetyReport>("account_safety_report", { days }),
   crawlRunList: (source_id?: string | null, limit = 50) =>

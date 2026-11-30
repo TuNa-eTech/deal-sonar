@@ -31,7 +31,11 @@ pub fn spawn_health_and_maintenance_worker(
                 }
                 _ = health_tick.tick() => {
                     if !rt.shutting_down.load(Ordering::SeqCst) {
-                        if let Err(err) = check_health_and_incidents(&rt, now_ms()) {
+                        let now = now_ms();
+                        if let Err(err) = absence_tick(&rt, now) {
+                            tracing::warn!(error = %err, "absence check failed");
+                        }
+                        if let Err(err) = check_health_and_incidents(&rt, now) {
                             tracing::warn!(error = %err, "health monitor check failed");
                         }
                     }

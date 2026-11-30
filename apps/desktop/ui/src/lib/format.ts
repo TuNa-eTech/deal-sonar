@@ -1,4 +1,5 @@
 import type {
+  AbsenceNotice,
   AiHealthState,
   ExtractedField,
   FacebookSessionState,
@@ -309,4 +310,40 @@ export function leadFreshness(
     return "stale";
   }
   return freshnessTone(postedAt, nowMs);
+}
+
+/** "1 giờ 5 phút", "45 phút", "2 giờ" for a span in milliseconds (at least 1 phút). */
+export function formatActiveDuration(ms: number): string {
+  const minutes = Math.max(1, Math.floor(ms / 60_000));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} phút`;
+  return m === 0 ? `${h} giờ` : `${h} giờ ${m} phút`;
+}
+
+function clockTime(d: Date): string {
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function dayMonth(d: Date): string {
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** The missed stretch, e.g. "từ 22:10 đến 07:05" (dates are added when it spans two days). */
+export function formatAbsenceRange(notice: Pick<AbsenceNotice, "from" | "to">): string {
+  const from = new Date(notice.from);
+  const to = new Date(notice.to);
+  const sameDay = dayMonth(from) === dayMonth(to);
+  const label = (d: Date) => (sameDay ? clockTime(d) : `${clockTime(d)} ${dayMonth(d)}`);
+  return `từ ${label(from)} đến ${label(to)}`;
+}
+
+/** What the notice strip says while scanning and after the catch-up scan is over. */
+export function formatAbsenceMessage(notice: AbsenceNotice): string {
+  const who = notice.kind === "sleep" ? "Máy đã tắt hoặc ngủ" : "DealSonar đã tắt";
+  const head = `${who} ${formatAbsenceRange(notice)} (${formatActiveDuration(notice.active_ms)} trong giờ hoạt động).`;
+  const progress = `${notice.groups_scanned}/${notice.groups_total} group`;
+  return notice.catchup === "scanning"
+    ? `${head} Đang quét bù ${progress}…`
+    : `${head} Đã quét bù ${progress}. Bài đăng trong khoảng này có thể đã có người liên hệ trước.`;
 }
