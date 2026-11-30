@@ -82,6 +82,7 @@ use crate::workers::{
 };
 
 mod agent;
+mod agent_cli;
 mod builder;
 mod channels;
 mod chrome;
@@ -97,6 +98,8 @@ mod sources;
 mod system;
 
 pub(crate) use agent::{handle_agent_request, issue_agent_token};
+pub(crate) use agent_cli::install_agent_cli;
+pub use agent_cli::{agent_cli_paths, AgentCliPaths};
 pub use builder::*;
 use contacts::*;
 use goal::interpret_goal;

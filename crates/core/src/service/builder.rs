@@ -236,7 +236,22 @@ impl CoreServiceBuilder {
             let actual_ep = ep.clone();
             let agent_token = if self.agent_tools {
                 match issue_agent_token(&rt.config.data_dir) {
-                    Ok(token) => Some(token),
+                    Ok(token) => {
+                        if let Some(host) = &rt.config.native_host_binary_path {
+                            match install_agent_cli(&rt.config.data_dir, host, &actual_ep) {
+                                Ok(paths) => tracing::info!(
+                                    command = %paths.command.display(),
+                                    skill = %paths.skill.display(),
+                                    "Radar agent command ready"
+                                ),
+                                Err(error) => tracing::warn!(
+                                    %error,
+                                    "Could not write the Radar agent command"
+                                ),
+                            }
+                        }
+                        Some(token)
+                    }
                     Err(error) => {
                         tracing::warn!(%error, "Could not enable local Radar agent tools");
                         None

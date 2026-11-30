@@ -1,13 +1,14 @@
 //! Chrome Native Messaging host binary (`com.dealsonar.host`).
 //!
 //! Relays length-prefixed JSON frames verbatim between Chrome `stdin`/`stdout`
-//! and the DealSonar desktop local IPC server.
+//! and the DealSonar desktop local IPC server. Started with `--agent-cli` (by the
+//! `dealsonar-radar` launcher the desktop writes), it is the agent command instead.
 
 use std::process::ExitCode;
 
 use dealsonar_native_host::{run_relay, RelayConfig};
 
-mod mcp;
+mod agent_cli;
 
 fn main() -> ExitCode {
     let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -21,17 +22,13 @@ fn main() -> ExitCode {
         }
     };
 
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|mode| mode == "--mcp")
+    let mut args = std::env::args_os().skip(1);
+    if args
+        .next()
+        .is_some_and(|mode| mode == dealsonar_protocol::agent::AGENT_CLI_FLAG)
     {
-        return match runtime.block_on(mcp::run_mcp(tokio::io::stdin(), tokio::io::stdout())) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(err) => {
-                eprintln!("dealsonar-native-host: MCP terminated with error: {err}");
-                ExitCode::FAILURE
-            }
-        };
+        let args = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+        return ExitCode::from(runtime.block_on(agent_cli::run(args)));
     }
 
     let config = match RelayConfig::from_env() {

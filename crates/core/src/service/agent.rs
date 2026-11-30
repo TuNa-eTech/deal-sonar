@@ -1,4 +1,5 @@
-//! Restricted operations exposed to local Codex and Claude chats.
+//! Restricted operations exposed to local Codex and Claude chats through the
+//! `dealsonar-radar` command (native host `--agent-cli`).
 
 use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
@@ -180,7 +181,7 @@ async fn interpret_for_agent(rt: &Arc<CoreRuntime>, input: InterpretInput) -> Co
         .map(|item| json!({ "id": item.source.id, "name": item.source.name }))
         .collect();
     let exclude_peers = result.exclude_roles.contains(&AuthorRole::Peer);
-    // Same shape `prepare_radar` accepts: no internal ordering, no null options.
+    // Same shape `dealsonar-radar prepare` accepts: no internal ordering, no null options.
     let fields: Vec<Value> = result
         .fields
         .iter()
@@ -211,7 +212,7 @@ async fn interpret_for_agent(rt: &Arc<CoreRuntime>, input: InterpretInput) -> Co
         "next_step": if result.side_ambiguous {
             "Ask the user the clarifying question. If they do not choose, keep want_intent any and exclude_peers false."
         } else {
-            "Show the user the interpretation, then call prepare_radar with these values and the chosen source IDs."
+            "Show the user the interpretation, then run `dealsonar-radar prepare` with these values and the chosen source IDs."
         },
     }))
 }
@@ -267,7 +268,12 @@ async fn prepare_radar(rt: &Arc<CoreRuntime>, input: PrepareInput) -> CoreResult
     let id = input
         .draft_id
         .parse::<ulid::Ulid>()
-        .map_err(|_| CoreError::Validation("Hãy dùng draft_id từ list_radar_sources.".into()))?
+        .map_err(|_| {
+            CoreError::Validation(
+                "Hãy dùng draft_id từ `dealsonar-radar interpret` hoặc `dealsonar-radar sources`."
+                    .into(),
+            )
+        })?
         .to_string();
     if input.fields.is_empty() {
         return Err(CoreError::Validation(
@@ -364,7 +370,7 @@ async fn prepare_radar(rt: &Arc<CoreRuntime>, input: PrepareInput) -> CoreResult
 fn validate_sources(rt: &CoreRuntime, source_ids: &[String]) -> CoreResult<()> {
     if source_ids.is_empty() {
         return Err(CoreError::Validation(
-            "Chọn ít nhất một group phù hợp từ list_radar_sources.".into(),
+            "Chọn ít nhất một group phù hợp từ `dealsonar-radar sources`.".into(),
         ));
     }
     let now = now_ms();

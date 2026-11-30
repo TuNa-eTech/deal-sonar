@@ -120,36 +120,52 @@ Startup flags supported by the `dealsonar` binary:
 
 ### 3. Create a Radar from a Codex or Claude chat
 
-Open DealSonar Desktop and pair at least one relevant Facebook group. Use the absolute path to the
-bundled `dealsonar-native-host` binary. For a local build, run `cargo build -p dealsonar-native-host`
-and use the binary in `target/debug/` (`.exe` on Windows).
+Open DealSonar Desktop and pair at least one relevant Facebook group. At every start the app
+writes, under its data folder (macOS: `~/Library/Application Support/DealSonar`):
+
+- `agent-cli/bin/dealsonar-radar` (plus `dealsonar-radar.cmd` on Windows): the command agents run.
+  It starts the bundled `dealsonar-native-host` with `--agent-cli`, with this install's data folder
+  and IPC endpoint set, so it works from any shell and follows the app after an update or a move.
+- `agent-cli/skills/dealsonar-radar/SKILL.md`: the steps for agents, with that command's absolute path.
+
+Give your agent the skill once. For Claude Code:
 
 ```bash
-codex mcp add dealsonar -- "/absolute/path/to/dealsonar-native-host" --mcp
-claude mcp add --transport stdio --scope user dealsonar -- "/absolute/path/to/dealsonar-native-host" --mcp
+mkdir -p ~/.claude/skills
+ln -s "$HOME/Library/Application Support/DealSonar/agent-cli/skills/dealsonar-radar" ~/.claude/skills/dealsonar-radar
 ```
 
-For [Claude Desktop](https://modelcontextprotocol.io/docs/2026-07-28/develop/connect-local-servers),
-add `"dealsonar": { "command": "/absolute/path/to/dealsonar-native-host", "args": ["--mcp"] }` to
-the `mcpServers` object in **Settings → Developer → Edit Config**, then restart Claude Desktop.
-If DealSonar uses `DEALSONAR_DATA_DIR` or `DEALSONAR_IPC_PATH` overrides, pass the same values in
-the MCP server's environment.
+Other agents take the same folder in their own skills directory. Because it is a link, the
+skill DealSonar rewrites stays current. To run the command yourself, add `agent-cli/bin` to `PATH`
+or call it by its path:
+
+```bash
+dealsonar-radar help
+dealsonar-radar interpret "Tìm người cần thuê căn hộ ở Tân Phú dưới 8 triệu"
+dealsonar-radar sources
+dealsonar-radar prepare draft.json        # or - to read stdin
+dealsonar-radar preview <radar_id> --wait
+```
+
+Each command prints JSON. Exit code 1 means DealSonar refused or is not running (the reason is on stderr).
+Exit code 2 means a usage error or a command only the person can do in the app, such as `enable`.
 
 Start a new chat and ask, for example:
 
 > Dùng DealSonar tạo Radar tìm người cần thuê căn hộ ở Tân Phú, ngân sách dưới 8 triệu/tháng.
 > Tự chọn nhóm phù hợp và chạy xem thử.
 
-The agent reads the goal with `interpret_radar_goal`, which applies the same interpretation as the
-desktop wizard, then selects from existing, connected DealSonar groups, saves a draft, starts a real
-preview and reports the counts and warnings. Both the wizard and the agent show the trade side,
-the excluded audience, the fields, the groups and the assumptions made, so you can correct them. When a goal does not say which
-side to follow (for example finding a vehicle versus finding cargo), the Radar stays neutral
-(both sides, nobody excluded) and you are asked. A Radar stays a draft until you click **Bật radar**.
-Open **Radar → Xem kết quả** in DealSonar to inspect individual posts,
-review notifications and click **Bật radar**. If the selected groups have no cached posts, the
-preview may need the connected Chrome extension to fetch them. The **DealSonar** MCP tools provide
-group names, activity counts and preview summaries. Individual posts stay in the DealSonar review.
+The agent reads the goal with `dealsonar-radar interpret`, which applies the same interpretation as the
+desktop wizard, then selects from existing, connected DealSonar groups, saves a draft with
+`prepare`, waits for the real preview with `preview --wait` and reports the counts and warnings.
+Both the wizard and the agent show the trade side, the excluded audience, the fields, the groups
+and the assumptions made, so you can correct them. When a goal does not say which side to follow
+(for example finding a vehicle versus finding cargo), the Radar stays neutral (both sides, nobody
+excluded) and you are asked. A Radar stays a draft until you click **Bật radar**. Open
+**Radar → Xem kết quả** in DealSonar to inspect individual posts, review notifications and click
+**Bật radar**. If the selected groups have no cached posts, the preview may need the connected
+Chrome extension to fetch them. The command gives group names, activity counts and preview
+summaries. Individual posts stay in the DealSonar review.
 
 ---
 
