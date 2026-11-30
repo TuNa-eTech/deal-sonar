@@ -107,6 +107,9 @@ impl Launcher<'_> {
 }
 
 /// The skill with the launcher's path, quoted for the agent's shell, in every example.
+///
+/// Line endings are normalised to `\n`: a Windows checkout can give the bundled template
+/// `\r\n`, and the written skill should be the same on every platform.
 fn skill_markdown(command: &Path, windows: bool) -> String {
     let path = command.to_string_lossy();
     let path = if windows {
@@ -114,7 +117,9 @@ fn skill_markdown(command: &Path, windows: bool) -> String {
     } else {
         path.into_owned()
     };
-    SKILL_TEMPLATE.replace("{{command}}", &format!("\"{}\"", path.replace('"', "\\\"")))
+    SKILL_TEMPLATE
+        .replace("\r\n", "\n")
+        .replace("{{command}}", &format!("\"{}\"", path.replace('"', "\\\"")))
 }
 
 fn sh_quote(value: &str) -> String {
@@ -215,6 +220,7 @@ mod tests {
             false,
         );
         assert!(text.starts_with("---\nname: dealsonar-radar\n"));
+        assert!(!text.contains('\r'));
         assert!(!text.contains("{{command}}"));
         assert!(text.contains("\"/data/DealSonar/agent-cli/bin/dealsonar-radar\" interpret "));
         assert!(
@@ -232,9 +238,15 @@ mod tests {
         assert!(fs::read_to_string(&paths.command)
             .unwrap()
             .contains("'/old/dealsonar-native-host'"));
+        // On Windows the skill names the launcher with forward slashes, for Git Bash.
+        let launcher_in_skill = if cfg!(windows) {
+            paths.command.to_string_lossy().replace('\\', "/")
+        } else {
+            paths.command.to_string_lossy().into_owned()
+        };
         assert!(fs::read_to_string(&paths.skill)
             .unwrap()
-            .contains(&*paths.command.to_string_lossy()));
+            .contains(&launcher_in_skill));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
