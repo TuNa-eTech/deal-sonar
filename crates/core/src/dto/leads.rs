@@ -44,6 +44,22 @@ pub struct Source {
     pub stored_post_count: i64,
     pub last_error: Option<String>,
     pub created_at: i64,
+    /// Posts captured from this group in the last 7 days.
+    #[serde(default)]
+    pub posts_7d: i64,
+    /// Leads in the last 7 days whose original post is from this group, plus leads that merged a
+    /// duplicate seen here (each lead counts once per group). Leads the user rejected
+    /// (`irrelevant | peer | duplicate | spam`) are left out; `wrong_fields` still counts.
+    #[serde(default)]
+    pub leads_7d: i64,
+    /// When the newest lead from this group was created, if any.
+    #[serde(default)]
+    pub last_lead_at: Option<i64>,
+    /// Capture time of the oldest stored post from this group: how long we have been reading it.
+    /// Approximates "followed since" (there is no follow date), so it can be earlier than the
+    /// real follow time.
+    #[serde(default)]
+    pub first_post_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

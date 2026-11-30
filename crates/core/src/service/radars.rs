@@ -28,6 +28,14 @@ impl CoreService {
                 created_at: item.radar.created_at,
                 updated_at: item.radar.updated_at,
                 leads_24h: Some(item.leads_24h),
+                leads_7d: Some(item.leads_7d),
+                feedback_7d: Some(item.feedback_7d),
+                wrong_7d: Some(item.wrong_7d),
+                wrong_rate_7d: wrong_rate(item.wrong_7d, item.feedback_7d),
+                top_wrong_reason: item
+                    .top_wrong_reason
+                    .as_deref()
+                    .and_then(FeedbackLabel::from_db),
                 false_positive_rate: Some(item.false_positive_rate),
                 evaluated_posts_total: Some(item.evaluated_posts_total),
                 rule_handled_pct: Some(stats.rule_handled_ratio * 100.0),
@@ -458,6 +466,13 @@ impl CoreService {
             created_at: rw.radar.created_at,
             updated_at: rw.radar.updated_at,
             leads_24h: list_meta.map(|m| m.leads_24h),
+            leads_7d: list_meta.map(|m| m.leads_7d),
+            feedback_7d: list_meta.map(|m| m.feedback_7d),
+            wrong_7d: list_meta.map(|m| m.wrong_7d),
+            wrong_rate_7d: list_meta.and_then(|m| wrong_rate(m.wrong_7d, m.feedback_7d)),
+            top_wrong_reason: list_meta
+                .and_then(|m| m.top_wrong_reason.as_deref())
+                .and_then(FeedbackLabel::from_db),
             false_positive_rate: list_meta.map(|m| m.false_positive_rate),
             evaluated_posts_total: list_meta.map(|m| m.evaluated_posts_total),
             rule_handled_pct: Some(stats.rule_handled_ratio * 100.0),
@@ -585,4 +600,9 @@ pub(super) fn persist_radar_draft(
     }
 
     Ok((rw, now))
+}
+
+/// Share of reviewed leads that were reported wrong; `None` while nothing has been reviewed.
+fn wrong_rate(wrong: i64, reviewed: i64) -> Option<f64> {
+    (reviewed > 0).then(|| (wrong as f64 / reviewed as f64).clamp(0.0, 1.0))
 }

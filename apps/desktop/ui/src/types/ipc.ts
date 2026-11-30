@@ -122,6 +122,16 @@ export interface Radar {
   updated_at: number;
   // Operational summary fields for Radar list & Inbox
   leads_24h?: number;
+  /** Weekly review, last 7 days. */
+  leads_7d?: number;
+  /** Leads that got a "correct / wrong" answer from the user. */
+  feedback_7d?: number;
+  /** Of `feedback_7d`, how many were reported wrong. */
+  wrong_7d?: number;
+  /** `wrong_7d / feedback_7d`; absent while there is no feedback. */
+  wrong_rate_7d?: number;
+  /** Most common wrong reason; `wrong_fields` means the extracted fields were wrong. */
+  top_wrong_reason?: FeedbackLabel;
   false_positive_rate?: number;
   evaluated_posts_total?: number;
   rule_handled_pct?: number;
@@ -189,6 +199,16 @@ export interface Source {
   stored_post_count: number;
   last_error: string | null;
   created_at: number;
+  /** Weekly review. Absent from an older backend. */
+  posts_7d?: number;
+  /** Leads in the last 7 days from posts of this group, including duplicates merged into them,
+   *  without the ones the user rejected (irrelevant, peer, duplicate, spam). */
+  leads_7d?: number;
+  /** When the newest lead from this group was created. */
+  last_lead_at?: number | null;
+  /** Capture time of the oldest stored post: how long the app has been reading this group.
+   *  Approximates "followed since"; there is no follow date. */
+  first_post_at?: number | null;
 }
 
 export interface MoneyValue {

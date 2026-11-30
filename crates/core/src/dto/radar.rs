@@ -351,6 +351,21 @@ pub struct Radar {
     pub updated_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leads_24h: Option<i64>,
+    /// Leads in the last 7 days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leads_7d: Option<i64>,
+    /// Leads with feedback in the last 7 days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feedback_7d: Option<i64>,
+    /// Leads reported wrong in the last 7 days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wrong_7d: Option<i64>,
+    /// `wrong_7d / feedback_7d`; absent while there is no feedback.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wrong_rate_7d: Option<f64>,
+    /// Most common reason among `wrong_7d`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_wrong_reason: Option<FeedbackLabel>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub false_positive_rate: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]

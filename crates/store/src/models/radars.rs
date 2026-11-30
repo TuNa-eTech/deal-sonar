@@ -93,6 +93,15 @@ pub struct RadarListItem {
     pub leads_24h: i64,
     pub evaluated_posts_total: i64,
     pub false_positive_rate: f64,
+    /// Leads created in the last 7 days.
+    pub leads_7d: i64,
+    /// Leads that received explicit feedback in the last 7 days (latest label per lead).
+    pub feedback_7d: i64,
+    /// Of `feedback_7d`, how many were reported wrong (`irrelevant | peer | duplicate | spam | wrong_fields`).
+    pub wrong_7d: i64,
+    /// Most common wrong label among `wrong_7d`; ties resolve in the order
+    /// `irrelevant, peer, duplicate, spam, wrong_fields`.
+    pub top_wrong_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

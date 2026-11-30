@@ -471,6 +471,9 @@ impl Store {
                 0.0
             };
 
+            let (feedback_7d, wrong_7d, top_wrong_reason) =
+                super::stats::week_feedback(&conn, &rid, since_7d)?;
+
             items.push(RadarListItem {
                 radar: rw.radar,
                 current_version: rw.current_version,
@@ -478,6 +481,10 @@ impl Store {
                 leads_24h,
                 evaluated_posts_total,
                 false_positive_rate,
+                leads_7d,
+                feedback_7d,
+                wrong_7d,
+                top_wrong_reason,
             });
         }
 

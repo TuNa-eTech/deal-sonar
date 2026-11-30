@@ -3,6 +3,7 @@ import {offerUndo} from "../components/UndoCenter";
 import { api } from "../lib/api";
 import { formatRelativeTime } from "../lib/format";
 import { openSafeSetupUrl, renderHighlightedPostText } from "../lib/security";
+import { isIdleSource } from "../lib/weeklyReview";
 import type { LicenseStatus, Post, Source, SourcePostCursor, SourcePostPage } from "../types/ipc";
 import { Badge, Button, Card, Input, Modal, ModalBody, ModalHeader } from "../components/ui";
 
@@ -92,6 +93,17 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
       "Đã mở nhóm trong Chrome. Sau khi vào nhóm, bấm Làm mới danh sách nếu chưa thấy tự cập nhật."
     );
   };
+
+  const [leadSort, setLeadSort] = useState<"desc" | "asc" | null>(null);
+  const toggleLeadSort = () =>
+    setLeadSort((current) => (current === null ? "desc" : current === "desc" ? "asc" : null));
+  const shownSources = leadSort
+    ? [...sources].sort((a, b) =>
+        leadSort === "desc"
+          ? (b.leads_7d ?? 0) - (a.leads_7d ?? 0)
+          : (a.leads_7d ?? 0) - (b.leads_7d ?? 0)
+      )
+    : sources;
 
   const followedCount = sources.filter((s) => s.followed).length;
   const priorityCount = sources.filter((s) => s.priority).length;
@@ -227,13 +239,24 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
               <th>Thành viên</th>
               <th>Lần quét cuối</th>
               <th>Tốc độ bài</th>
+              <th
+                className="sortable"
+                tabIndex={0}
+                aria-sort={leadSort === "desc" ? "descending" : leadSort === "asc" ? "ascending" : "none"}
+                onClick={toggleLeadSort}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") toggleLeadSort();
+                }}
+              >
+                Tin đúng 7 ngày {leadSort === "desc" ? "↓" : leadSort === "asc" ? "↑" : ""}
+              </th>
               <th>Trạng thái</th>
               <th>Ưu tiên</th>
               <th>Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            {sources.map((s) => (
+            {shownSources.map((s) => (
               <tr key={s.id}>
                 <td>
                   <strong>{s.name}</strong>
@@ -249,6 +272,30 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
                 <td>{s.member_count ? s.member_count.toLocaleString("vi-VN") : "—"}</td>
                 <td>{s.last_crawl_at ? formatRelativeTime(s.last_crawl_at) : "Chưa quét"}</td>
                 <td>~{s.posts_per_day} bài/ngày</td>
+                <td>
+                  {s.leads_7d === undefined ? (
+                    "—"
+                  ) : (
+                    <>
+                      <strong>{s.leads_7d.toLocaleString("vi-VN")} tin</strong>
+                      <div className="field-hint">
+                        {s.last_lead_at ? `Tin gần nhất ${formatRelativeTime(s.last_lead_at)}` : "Chưa có tin đúng"}
+                      </div>
+                      {isIdleSource(s) && (
+                        <div className="source-idle">
+                          <Badge tone="warning">Chưa ra tin nào trong 7 ngày</Badge>
+                          <Button
+                            size="sm"
+                            aria-label={`Bỏ theo dõi ${s.name}: chưa ra tin nào trong 7 ngày`}
+                            onClick={() => void handleToggleFollow(s)}
+                          >
+                            Bỏ theo dõi
+                          </Button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </td>
                 <td>
                   <Badge
                   >

@@ -83,9 +83,16 @@ export function createInitialState(): MockState {
   const src2Id = "01JCF100000000000000000002";
   const src3Id = "01JCF100000000000000000003";
   const src4Id = "01JCF100000000000000000004";
+  const src5Id = "01JCF100000000000000000005";
 
   const radar1Id = "01JCF300000000000000000001";
+  const radar2Id = "01JCF300000000000000000002";
+  const radar3Id = "01JCF300000000000000000003";
+  const radar4Id = "01JCF300000000000000000004";
   const rv1Id = "01JCF400000000000000000001";
+  const rv2Id = "01JCF400000000000000000002";
+  const rv3Id = "01JCF400000000000000000003";
+  const rv4Id = "01JCF400000000000000000004";
   const chan1Id = "01JCF900000000000000000001";
 
   const bdsFields: FieldDef[] = structuredClone(tplBdsKhachThue.fields as FieldDef[]);
@@ -110,6 +117,10 @@ export function createInitialState(): MockState {
       stored_post_count: 318,
       last_error: null,
       created_at: now - 14 * 86_400_000,
+      posts_7d: 994,
+      leads_7d: 41,
+      last_lead_at: now - 3 * 3_600_000,
+      first_post_at: now - 14 * 86_400_000,
     },
     {
       id: src2Id,
@@ -130,6 +141,11 @@ export function createInitialState(): MockState {
       stored_post_count: 245,
       last_error: null,
       created_at: now - 14 * 86_400_000,
+      // Followed for two weeks, posts keep coming, no lead: shows the "drop it?" label.
+      posts_7d: 672,
+      leads_7d: 0,
+      last_lead_at: null,
+      first_post_at: now - 14 * 86_400_000,
     },
     {
       id: src3Id,
@@ -150,6 +166,10 @@ export function createInitialState(): MockState {
       stored_post_count: 42,
       last_error: null,
       created_at: now - 10 * 86_400_000,
+      posts_7d: 0,
+      leads_7d: 0,
+      last_lead_at: null,
+      first_post_at: null,
     },
     {
       id: src4Id,
@@ -170,6 +190,35 @@ export function createInitialState(): MockState {
       stored_post_count: 64,
       last_error: null,
       created_at: now - 7 * 86_400_000,
+      posts_7d: 12,
+      leads_7d: 3,
+      last_lead_at: now - 5 * 86_400_000,
+      first_post_at: now - 7 * 86_400_000,
+    },
+    {
+      id: src5Id,
+      platform: "facebook",
+      kind: "group",
+      external_id: "xemaycuhanoi",
+      name: "Chợ Xe Máy Cũ Hà Nội",
+      url: "https://www.facebook.com/groups/xemaycuhanoi/",
+      privacy: "public",
+      member_count: 38200,
+      profile_id: "chrome-default",
+      followed: true,
+      priority: false,
+      state: "ok",
+      last_crawl_at: now - 20 * 60_000,
+      avg_new_posts: 6.1,
+      posts_per_day: 40,
+      stored_post_count: 80,
+      last_error: null,
+      created_at: now - 2 * 86_400_000,
+      // Only followed two days ago (relative to the real clock the screen uses): too early to judge.
+      posts_7d: 80,
+      leads_7d: 0,
+      last_lead_at: null,
+      first_post_at: Date.now() - 2 * 86_400_000,
     },
   ];
 
@@ -190,10 +239,77 @@ export function createInitialState(): MockState {
       created_at: now - 7 * 86_400_000,
       updated_at: now - 3_600_000,
       leads_24h: 14,
+      // Weekly review: 4 of 10 answers wrong, mostly people in the same trade.
+      leads_7d: 41,
+      feedback_7d: 10,
+      wrong_7d: 4,
+      wrong_rate_7d: 0.4,
+      top_wrong_reason: "peer",
       false_positive_rate: 0.07,
       evaluated_posts_total: 428,
       rule_handled_pct: 82,
       auto_digest_flood: false,
+    },
+    {
+      id: radar2Id,
+      name: "Thợ sửa điều hoà Hà Nội",
+      status: "paused",
+      template_id: null,
+      current_version: 1,
+      source_ids: [src3Id],
+      notify: { channel_ids: [chan1Id], mode: "instant", min_score: 0.6, quiet_hours: null },
+      created_at: now - 20 * 86_400_000,
+      updated_at: now - 86_400_000,
+      leads_24h: 0,
+      // Weekly review: wrong answers are about the extracted fields.
+      leads_7d: 18,
+      feedback_7d: 8,
+      wrong_7d: 3,
+      wrong_rate_7d: 0.375,
+      top_wrong_reason: "wrong_fields",
+      false_positive_rate: 0.1,
+      evaluated_posts_total: 120,
+      rule_handled_pct: 0,
+    },
+    {
+      id: radar3Id,
+      name: "Xe máy cũ dưới 20 triệu",
+      status: "paused",
+      template_id: null,
+      current_version: 1,
+      source_ids: [src5Id],
+      notify: { channel_ids: [chan1Id], mode: "digest", min_score: 0.6, quiet_hours: null },
+      created_at: now - 9 * 86_400_000,
+      updated_at: now - 86_400_000,
+      leads_24h: 0,
+      // Weekly review: every answer is wrong, but only 4 answers: too few for a suggestion.
+      leads_7d: 6,
+      feedback_7d: 4,
+      wrong_7d: 4,
+      wrong_rate_7d: 1,
+      top_wrong_reason: "spam",
+      false_positive_rate: 0.5,
+      evaluated_posts_total: 30,
+      rule_handled_pct: 0,
+    },
+    {
+      id: radar4Id,
+      name: "Ô tô cũ miền Bắc",
+      status: "paused",
+      template_id: null,
+      current_version: 1,
+      source_ids: [src4Id],
+      notify: { channel_ids: [chan1Id], mode: "instant", min_score: 0.6, quiet_hours: null },
+      created_at: now - 5 * 86_400_000,
+      updated_at: now - 86_400_000,
+      leads_24h: 0,
+      // Weekly review: leads but nobody has answered Đúng or Sai yet.
+      leads_7d: 3,
+      feedback_7d: 0,
+      wrong_7d: 0,
+      false_positive_rate: 0,
+      evaluated_posts_total: 15,
+      rule_handled_pct: 0,
     },
   ];
 
@@ -216,6 +332,23 @@ export function createInitialState(): MockState {
       },
       created_at: now - 7 * 86_400_000,
     },
+    ...(
+      [
+        [rv2Id, radar2Id, "Người cần sửa điều hoà tại nhà ở Hà Nội", 20],
+        [rv3Id, radar3Id, "Người bán xe máy cũ giá dưới 20 triệu", 9],
+        [rv4Id, radar4Id, "Người bán ô tô cũ chính chủ ở miền Bắc", 5],
+      ] as const
+    ).map(([id, radarId, description, ageDays]): RadarVersion => ({
+      id,
+      radar_id: radarId,
+      version: 1,
+      description,
+      language_hint: "vi",
+      user_profession: null,
+      fields: [],
+      match_policy: { want_intent: "any", exclude_roles: [], hard_filters: [] },
+      created_at: now - ageDays * 86_400_000,
+    })),
   ];
 
   const rulesets: Ruleset[] = [

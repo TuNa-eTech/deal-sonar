@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import {VersionHistory} from "../components/VersionHistory";
 import { api } from "../lib/api";
 import { formatLifetime, RADAR_STATUS_LABELS } from "../lib/format";
+import { radarFixHint, radarWeekSummary } from "../lib/weeklyReview";
 import type {
   FunnelStats,
   LicenseStatus,
@@ -230,6 +231,32 @@ export const RadarsScreen: React.FC<RadarsScreenProps> = ({
                   {r.variant_of && (
                     <div className="field-hint">
                       Biến thể của {radars.find((o) => o.id === r.variant_of)?.name ?? "Radar gốc đã lưu trữ"}
+                    </div>
+                  )}
+                  {radarWeekSummary(r) && (
+                    <div
+                      className="radar-week"
+                      title="Tỉ lệ sai tính trên số tin bạn đã bấm Đúng hoặc Sai"
+                    >
+                      {radarWeekSummary(r)}
+                    </div>
+                  )}
+                  {radarFixHint(r) && (
+                    <div
+                      className="radar-fix-hint"
+                      role="note"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span>{radarFixHint(r)}</span>
+                      <Button
+                        size="sm"
+                        aria-label={`Sửa radar ${r.name}`}
+                        onClick={async () => {
+                          onEditRadar(await api.radarGet(r.id), 1);
+                        }}
+                      >
+                        Sửa radar
+                      </Button>
                     </div>
                   )}
                 </td>

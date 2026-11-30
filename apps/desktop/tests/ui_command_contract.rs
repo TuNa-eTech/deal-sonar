@@ -386,6 +386,11 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
         .await
         .expect("source_list");
     let source_id = sources[0]["id"].as_str().expect("source id").to_string();
+    // Weekly-review numbers reach the UI: counts are numbers, timestamps are null until a lead exists.
+    assert_eq!(sources[0]["posts_7d"], json!(0));
+    assert_eq!(sources[0]["leads_7d"], json!(0));
+    assert!(sources[0]["last_lead_at"].is_null());
+    assert!(sources[0]["first_post_at"].is_null());
 
     let followed = invoke_command_json(&state, "source_follow", json!({ "id": source_id }))
         .await
@@ -506,6 +511,12 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
         .await
         .expect("radar_list");
     assert_eq!(radar_list.as_array().unwrap().len(), 1);
+    // Weekly-review numbers: no feedback yet, so no wrong rate and no top reason.
+    assert_eq!(radar_list[0]["leads_7d"], json!(0));
+    assert_eq!(radar_list[0]["feedback_7d"], json!(0));
+    assert_eq!(radar_list[0]["wrong_7d"], json!(0));
+    assert!(radar_list[0].get("wrong_rate_7d").is_none());
+    assert!(radar_list[0].get("top_wrong_reason").is_none());
 
     let rulesets = invoke_command_json(
         &state,
