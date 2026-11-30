@@ -54,7 +54,7 @@ export const AiSection: React.FC<{ s: SettingsScreenModel }> = ({ s }) => {
 
       <div className="settings-fields settings-model-fields">
         <div className="field-group">
-          <label className="field-label">CLI AI đang dùng</label>
+          <label className="field-label">Trợ lý AI đang dùng</label>
           <Select
             aria-label="Chọn nhà cung cấp AI"
             value={activeProvider}
@@ -79,136 +79,6 @@ export const AiSection: React.FC<{ s: SettingsScreenModel }> = ({ s }) => {
         </div>
 
         <div className="field-group">
-          <label className="field-label">Mô hình tầng Fast (Chấm bài)</label>
-          <Select
-            aria-label="Chọn mô hình tầng Fast"
-            value={showCustomFastInput ? "__custom__" : tierMap.fast}
-            onChange={(e) => {
-              const val = e.target.value;
-              if (val === "__custom__") {
-                setCustomFastMode(true);
-                return;
-              }
-              setCustomFastMode(false);
-              setDraft((d) => ({
-                ...d,
-                model_tiers: {
-                  ...d.model_tiers,
-                  [activeProvider]: { ...tierMap, fast: val },
-                },
-              }));
-            }}
-          >
-            {fastRecommendedOptions.length > 0 && (
-              <optgroup label="★ Khuyến nghị cho tầng Fast (Nhanh & Tiết kiệm)">
-                {fastRecommendedOptions.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {fastOtherOptions.length > 0 && (
-              <optgroup label="Các model khác trên CLI">
-                {fastOtherOptions.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <option value="__custom__">Tự nhập tên model khác…</option>
-          </Select>
-          {showCustomFastInput ? (
-            <Input
-              type="text"
-              aria-label="Nhập tên mô hình tầng Fast tuỳ chỉnh"
-              style={{ marginTop: 6 }}
-              placeholder="Nhập mã model (VD: claude-haiku-4-5)"
-              value={tierMap.fast}
-              onChange={(e) =>
-                setDraft((d) => ({
-                  ...d,
-                  model_tiers: {
-                    ...d.model_tiers,
-                    [activeProvider]: { ...tierMap, fast: e.target.value },
-                  },
-                }))
-              }
-            />
-          ) : (
-            <span className="field-hint">
-              Mã CLI: <code>{tierMap.fast}</code>
-            </span>
-          )}
-        </div>
-
-        <div className="field-group">
-          <label className="field-label">Mô hình tầng Smart (Đề xuất & Bộ luật)</label>
-          <Select
-            aria-label="Chọn mô hình tầng Smart"
-            value={showCustomSmartInput ? "__custom__" : tierMap.smart}
-            onChange={(e) => {
-              const val = e.target.value;
-              if (val === "__custom__") {
-                setCustomSmartMode(true);
-                return;
-              }
-              setCustomSmartMode(false);
-              setDraft((d) => ({
-                ...d,
-                model_tiers: {
-                  ...d.model_tiers,
-                  [activeProvider]: { ...tierMap, smart: val },
-                },
-              }));
-            }}
-          >
-            {smartRecommendedOptions.length > 0 && (
-              <optgroup label="★ Khuyến nghị cho tầng Smart (Suy luận & Bộ luật)">
-                {smartRecommendedOptions.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {smartOtherOptions.length > 0 && (
-              <optgroup label="Các model khác trên CLI">
-                {smartOtherOptions.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <option value="__custom__">Tự nhập tên model khác…</option>
-          </Select>
-          {showCustomSmartInput ? (
-            <Input
-              type="text"
-              aria-label="Nhập tên mô hình tầng Smart tuỳ chỉnh"
-              style={{ marginTop: 6 }}
-              placeholder="Nhập mã model (VD: claude-sonnet-4-6)"
-              value={tierMap.smart}
-              onChange={(e) =>
-                setDraft((d) => ({
-                  ...d,
-                  model_tiers: {
-                    ...d.model_tiers,
-                    [activeProvider]: { ...tierMap, smart: e.target.value },
-                  },
-                }))
-              }
-            />
-          ) : (
-            <span className="field-hint">
-              Mã CLI: <code>{tierMap.smart}</code>
-            </span>
-          )}
-        </div>
-
-        <div className="field-group">
           <label className="field-label">Số bài tối đa gửi AI / ngày</label>
           <Input
             type="number"
@@ -221,6 +91,164 @@ export const AiSection: React.FC<{ s: SettingsScreenModel }> = ({ s }) => {
           />
         </div>
       </div>
+
+      <details className="settings-advanced-models" style={{ marginBottom: 14 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13.5, marginBottom: 10 }}>
+          Tùy chỉnh mô hình AI nâng cao
+        </summary>
+        <div className="settings-fields settings-model-fields" style={{ marginTop: 8 }}>
+          <div className="field-group">
+            <label className="field-label">Mô hình tầng Fast (Chấm bài)</label>
+            <Select
+              aria-label="Chọn mô hình tầng Fast"
+              value={showCustomFastInput ? "__custom__" : tierMap.fast}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === "__custom__") {
+                  setCustomFastMode(true);
+                  return;
+                }
+                setCustomFastMode(false);
+                setDraft((d) => ({
+                  ...d,
+                  model_tiers: {
+                    ...d.model_tiers,
+                    [activeProvider]: { ...tierMap, fast: val },
+                  },
+                }));
+              }}
+            >
+              {fastRecommendedOptions.length > 0 && (
+                <optgroup label="★ Khuyến nghị cho tầng Fast (Nhanh & Tiết kiệm)">
+                  {fastRecommendedOptions.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {fastOtherOptions.length > 0 && (
+                <optgroup label="Các model khác trên CLI">
+                  {fastOtherOptions.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <option value="__custom__">Tự nhập tên model khác…</option>
+            </Select>
+            {showCustomFastInput ? (
+              <Input
+                type="text"
+                aria-label="Nhập tên mô hình tầng Fast tuỳ chỉnh"
+                style={{ marginTop: 6 }}
+                placeholder="Nhập mã model (VD: claude-haiku-4-5)"
+                value={tierMap.fast}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    model_tiers: {
+                      ...d.model_tiers,
+                      [activeProvider]: { ...tierMap, fast: e.target.value },
+                    },
+                  }))
+                }
+              />
+            ) : (
+              <span className="field-hint">
+                Mã CLI: <code>{tierMap.fast}</code>
+              </span>
+            )}
+          </div>
+
+          <div className="field-group">
+            <label className="field-label">Mô hình tầng Smart (Đề xuất & Quy tắc)</label>
+            <Select
+              aria-label="Chọn mô hình tầng Smart"
+              value={showCustomSmartInput ? "__custom__" : tierMap.smart}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === "__custom__") {
+                  setCustomSmartMode(true);
+                  return;
+                }
+                setCustomSmartMode(false);
+                setDraft((d) => ({
+                  ...d,
+                  model_tiers: {
+                    ...d.model_tiers,
+                    [activeProvider]: { ...tierMap, smart: val },
+                  },
+                }));
+              }}
+            >
+              {smartRecommendedOptions.length > 0 && (
+                <optgroup label="★ Khuyến nghị cho tầng Smart (Suy luận & Quy tắc)">
+                  {smartRecommendedOptions.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {smartOtherOptions.length > 0 && (
+                <optgroup label="Các model khác trên CLI">
+                  {smartOtherOptions.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <option value="__custom__">Tự nhập tên model khác…</option>
+            </Select>
+            {showCustomSmartInput ? (
+              <Input
+                type="text"
+                aria-label="Nhập tên mô hình tầng Smart tuỳ chỉnh"
+                style={{ marginTop: 6 }}
+                placeholder="Nhập mã model (VD: claude-sonnet-4-6)"
+                value={tierMap.smart}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    model_tiers: {
+                      ...d.model_tiers,
+                      [activeProvider]: { ...tierMap, smart: e.target.value },
+                    },
+                  }))
+                }
+              />
+            ) : (
+              <span className="field-hint">
+                Mã CLI: <code>{tierMap.smart}</code>
+              </span>
+            )}
+          </div>
+        </div>
+        {activeProbe?.recommended_fast_model && activeProbe?.recommended_smart_model && (
+          <Button
+            size="sm"
+            onClick={() => {
+              const recFast = activeProbe.recommended_fast_model!;
+              const recSmart = activeProbe.recommended_smart_model!;
+              setCustomFastMode(false);
+              setCustomSmartMode(false);
+              setDraft((d) => ({
+                ...d,
+                model_tiers: {
+                  ...d.model_tiers,
+                  [activeProvider]: { fast: recFast, smart: recSmart },
+                },
+              }));
+            }}
+          >
+            Chọn model khuyến nghị ({activeProbe.recommended_fast_model} /{" "}
+            {activeProbe.recommended_smart_model})
+          </Button>
+        )}
+      </details>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <Button
@@ -251,36 +279,15 @@ export const AiSection: React.FC<{ s: SettingsScreenModel }> = ({ s }) => {
               const count = p[activeProvider]?.available_models?.length ?? 0;
               setBanner({
                 kind: "ok",
-                text: `Đã dò lại các CLI AI và quét được ${count} model cho ${p[activeProvider]?.binary_name ?? activeProvider}.`,
+                text: `Đã kiểm tra lại trợ lý AI và quét được ${count} model cho ${p[activeProvider]?.binary_name ?? activeProvider}.`,
               });
             } finally {
               setProbingAi(false);
             }
           }}
         >
-          {probingAi ? "Đang dò CLI & model…" : "Dò lại CLI & Quét model"}
+          {probingAi ? "Đang kiểm tra…" : "Kiểm tra lại"}
         </Button>
-        {activeProbe?.recommended_fast_model && activeProbe?.recommended_smart_model && (
-          <Button
-            size="sm"
-            onClick={() => {
-              const recFast = activeProbe.recommended_fast_model!;
-              const recSmart = activeProbe.recommended_smart_model!;
-              setCustomFastMode(false);
-              setCustomSmartMode(false);
-              setDraft((d) => ({
-                ...d,
-                model_tiers: {
-                  ...d.model_tiers,
-                  [activeProvider]: { fast: recFast, smart: recSmart },
-                },
-              }));
-            }}
-          >
-            Chọn model khuyến nghị ({activeProbe.recommended_fast_model} /{" "}
-            {activeProbe.recommended_smart_model})
-          </Button>
-        )}
       </div>
     </div>
   );

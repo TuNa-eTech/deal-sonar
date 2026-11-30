@@ -88,6 +88,9 @@ pub enum SystemIncidentKind {
         radar_name: String,
         leads_last_hour: usize,
     },
+    /// The machine or app was off during active hours; `summary` is the plain-text message
+    /// (missed stretch, catch-up result) composed by the core.
+    AbsenceCatchup { summary: String },
 }
 
 /// Formats a system incident or resolution alert into escaped Telegram HTML (`07-notifications-export.md §3`).
@@ -113,6 +116,9 @@ pub fn format_system_alert_html(incident_kind: &SystemIncidentKind, resolved: bo
                 "⚠️ <b>Chống dồn dập: {}</b>\n\nRadar đã tạo {leads_last_hour} tin trong 1 giờ qua (vượt ngưỡng {FLOOD_LEADS_PER_HOUR_THRESHOLD} tin/giờ) nên tự chuyển sang gửi gộp. Đề nghị xem lại mô tả radar.",
                 escape_html(radar_name)
             ),
+            SystemIncidentKind::AbsenceCatchup { summary } => {
+                format!("⚠️ <b>Cảnh báo hệ thống</b>\n\n{}", escape_html(summary))
+            }
         }
     } else {
         match incident_kind {
@@ -132,6 +138,9 @@ pub fn format_system_alert_html(incident_kind: &SystemIncidentKind, resolved: bo
                 "✅ <b>Đã khôi phục: {}</b>\n\nLượng tin của radar đã ổn định trở lại.",
                 escape_html(radar_name)
             ),
+            SystemIncidentKind::AbsenceCatchup { summary } => {
+                format!("✅ <b>Đã quét bù</b>\n\n{}", escape_html(summary))
+            }
         }
     }
 }

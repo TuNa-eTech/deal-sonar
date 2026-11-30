@@ -110,7 +110,42 @@ pub fn handle_webview_navigation(url: &Url) -> bool {
     false
 }
 
-/// Opens a pre-validated external URL in the user's OS default browser.
+fn is_facebook_host(host: Option<&str>) -> bool {
+    host.is_some_and(|h| ALLOWED_FACEBOOK_HOSTS.contains(&h))
+}
+
+#[cfg(target_os = "macos")]
+fn macos_chrome_exists() -> bool {
+    if std::path::Path::new("/Applications/Google Chrome.app").exists() {
+        return true;
+    }
+    std::env::var_os("HOME")
+        .map(|home| {
+            std::path::PathBuf::from(home)
+                .join("Applications")
+                .join("Google Chrome.app")
+                .exists()
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "windows")]
+fn windows_chrome_candidates() -> Vec<std::path::PathBuf> {
+    ["ProgramFiles", "ProgramFiles(x86)", "LocalAppData"]
+        .into_iter()
+        .filter_map(|var| std::env::var_os(var))
+        .map(|base| {
+            std::path::PathBuf::from(base)
+                .join("Google")
+                .join("Chrome")
+                .join("Application")
+                .join("chrome.exe")
+        })
+        .collect()
+}
+
+/// Opens a pre-validated external URL, preferring Google Chrome for Facebook URLs before
+/// falling back to the user's OS default browser.
 /// Re-validates `url` as defense-in-depth before spawning any OS command.
 pub fn open_in_default_browser(url: &Url) -> io::Result<()> {
     let validated = validate_safe_external_url(url.as_str())
@@ -123,16 +158,33 @@ pub fn open_in_default_browser(url: &Url) -> io::Result<()> {
         return Ok(());
     }
 
+    let prefer_chrome = is_facebook_host(validated.host_str());
     let clean = validated.as_str();
 
     #[cfg(target_os = "macos")]
     {
+        if prefer_chrome
+            && macos_chrome_exists()
+            && Command::new("open")
+                .args(["-a", "Google Chrome", clean])
+                .spawn()
+                .is_ok()
+        {
+            return Ok(());
+        }
         let _child = Command::new("open").arg(clean).spawn()?;
         Ok(())
     }
 
     #[cfg(target_os = "windows")]
     {
+        if prefer_chrome {
+            for candidate in windows_chrome_candidates() {
+                if candidate.is_file() && Command::new(&candidate).arg(clean).spawn().is_ok() {
+                    return Ok(());
+                }
+            }
+        }
         let _child = Command::new("rundll32")
             .args(["url.dll,FileProtocolHandler", clean])
             .spawn()?;
@@ -141,6 +193,13 @@ pub fn open_in_default_browser(url: &Url) -> io::Result<()> {
 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
+        if prefer_chrome {
+            for bin in ["google-chrome", "google-chrome-stable"] {
+                if Command::new(bin).arg(clean).spawn().is_ok() {
+                    return Ok(());
+                }
+            }
+        }
         let _child = Command::new("xdg-open").arg(clean).spawn()?;
         Ok(())
     }
@@ -176,5 +235,14 @@ mod tests {
         assert!(validate_safe_external_url("https://www.facebook.com:8443/groups/1").is_err());
         assert!(validate_safe_external_url("https://t.me/s/channel/123").is_err());
         assert!(validate_safe_external_url("https://evil.example/phish").is_err());
+    }
+
+    #[test]
+    fn identifies_facebook_hosts_for_chrome_preference() {
+        assert!(is_facebook_host(Some("www.facebook.com")));
+        assert!(is_facebook_host(Some("m.facebook.com")));
+        assert!(is_facebook_host(Some("web.facebook.com")));
+        assert!(!is_facebook_host(Some("t.me")));
+        assert!(!is_facebook_host(None));
     }
 }

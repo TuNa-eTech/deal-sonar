@@ -220,6 +220,8 @@ export const api = {
     callCommand<{ ok: boolean; message: string }>("telegram_test", {
       channel_id: channel_id ?? null,
     }),
+  dailySummarySendTest: () =>
+    callCommand<{ ok: boolean; message: string }>("daily_summary_send_test"),
   channelList: () => callCommand<Channel[]>("channel_list"),
   channelRemove: (id: string) =>
     callCommand<{ removed: boolean }>("channel_remove", { id }),
@@ -230,12 +232,15 @@ export const api = {
       extension_id: opts?.extension_id ?? null,
       resume_crawl: opts?.resume_crawl ?? false,
     }),
+  chromeSetAutomaticScanning: (enabled: boolean) =>
+    callCommand<HealthStatus>("chrome_set_automatic_scanning", { enabled }),
   licenseGet: () => callCommand<LicenseStatus>("license_get"),
   licenseSet: (license_key: string) =>
     callCommand<LicenseStatus>("license_set", { license_key }),
 
   // --- Health & Diagnostics ---
   healthGet: () => callCommand<HealthStatus>("health_get"),
+  absenceDismiss: (id: string) => callCommand<HealthStatus>("absence_dismiss", { id }),
   firstNewsStatus: () => callCommand<FirstNewsStatus>("first_news_status"),
   accountSafetyReport: (days = 30) => callCommand<AccountSafetyReport>("account_safety_report", { days }),
   crawlRunList: (source_id?: string | null, limit = 50) =>

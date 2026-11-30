@@ -3,8 +3,28 @@ import {offerUndo} from "../components/UndoCenter";
 import { api } from "../lib/api";
 import { formatRelativeTime } from "../lib/format";
 import { openSafeSetupUrl, renderHighlightedPostText } from "../lib/security";
+import { isIdleSource } from "../lib/weeklyReview";
 import type { LicenseStatus, Post, Source, SourcePostCursor, SourcePostPage } from "../types/ipc";
 import { Badge, Button, Card, Input, Modal, ModalBody, ModalHeader } from "../components/ui";
+
+const ALLOWED_GROUP_URL_PREFIXES = [
+  "https://www.facebook.com/groups/",
+  "https://m.facebook.com/groups/",
+  "https://web.facebook.com/groups/",
+];
+
+function isValidFacebookGroupUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!ALLOWED_GROUP_URL_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
 
 interface SourcesScreenProps {
   sources: Source[];
@@ -55,6 +75,35 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
   const [ftsQuery, setFtsQuery] = useState("");
   const [ftsPosts, setFtsPosts] = useState<Post[]>([]);
   const [viewingSource, setViewingSource] = useState<Source | null>(null);
+  const [groupUrl, setGroupUrl] = useState("");
+  const [groupUrlError, setGroupUrlError] = useState<string | null>(null);
+  const [groupUrlHint, setGroupUrlHint] = useState<string | null>(null);
+
+  const handleQuickOpenGroup = () => {
+    const trimmed = groupUrl.trim();
+    if (!isValidFacebookGroupUrl(trimmed) || !openSafeSetupUrl(trimmed)) {
+      setGroupUrlHint(null);
+      setGroupUrlError(
+        "Hãy dán đúng link nhóm Facebook (bắt đầu bằng https://www.facebook.com/groups/...)"
+      );
+      return;
+    }
+    setGroupUrlError(null);
+    setGroupUrlHint(
+      "Đã mở nhóm trong Chrome. Sau khi vào nhóm, bấm Làm mới danh sách nếu chưa thấy tự cập nhật."
+    );
+  };
+
+  const [leadSort, setLeadSort] = useState<"desc" | "asc" | null>(null);
+  const toggleLeadSort = () =>
+    setLeadSort((current) => (current === null ? "desc" : current === "desc" ? "asc" : null));
+  const shownSources = leadSort
+    ? [...sources].sort((a, b) =>
+        leadSort === "desc"
+          ? (b.leads_7d ?? 0) - (a.leads_7d ?? 0)
+          : (a.leads_7d ?? 0) - (b.leads_7d ?? 0)
+      )
+    : sources;
 
   const followedCount = sources.filter((s) => s.followed).length;
   const priorityCount = sources.filter((s) => s.priority).length;
@@ -123,15 +172,50 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
               void runPostSearch();
             }}
           >
-            Tìm bài viết thô trong kho (FTS)
+            Tìm trong tất cả bài đã đọc
           </Button>
           <Button
             variant="primary"
             onClick={() => openSafeSetupUrl("https://www.facebook.com/groups/joins/")}
           >
-            + Mở trang group của tôi trên Facebook
+            + Mở danh sách Group trong Chrome
           </Button>
         </div>
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <strong style={{ fontSize: 13 }}>Mở nhanh link Group Facebook</strong>
+          <Input
+            aria-label="Mở nhanh link Group Facebook"
+            style={{ flex: "1 1 280px" }}
+            placeholder="Dán link group (https://www.facebook.com/groups/...)..."
+            value={groupUrl}
+            onChange={(e) => {
+              setGroupUrl(e.target.value);
+              if (groupUrlError) setGroupUrlError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleQuickOpenGroup();
+              }
+            }}
+          />
+          <Button size="sm" onClick={handleQuickOpenGroup}>
+            Mở trong Chrome
+          </Button>
+        </div>
+        {groupUrlError && (
+          <div role="alert" className="field-hint" style={{ color: "var(--danger)" }}>
+            {groupUrlError}
+          </div>
+        )}
+        {groupUrlHint && (
+          <div role="status" className="field-hint">
+            {groupUrlHint}
+          </div>
+        )}
       </div>
 
       {errorMsg && (
@@ -155,13 +239,24 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
               <th>Thành viên</th>
               <th>Lần quét cuối</th>
               <th>Tốc độ bài</th>
+              <th
+                className="sortable"
+                tabIndex={0}
+                aria-sort={leadSort === "desc" ? "descending" : leadSort === "asc" ? "ascending" : "none"}
+                onClick={toggleLeadSort}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") toggleLeadSort();
+                }}
+              >
+                Tin đúng 7 ngày {leadSort === "desc" ? "↓" : leadSort === "asc" ? "↑" : ""}
+              </th>
               <th>Trạng thái</th>
               <th>Ưu tiên</th>
               <th>Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            {sources.map((s) => (
+            {shownSources.map((s) => (
               <tr key={s.id}>
                 <td>
                   <strong>{s.name}</strong>
@@ -177,6 +272,30 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
                 <td>{s.member_count ? s.member_count.toLocaleString("vi-VN") : "—"}</td>
                 <td>{s.last_crawl_at ? formatRelativeTime(s.last_crawl_at) : "Chưa quét"}</td>
                 <td>~{s.posts_per_day} bài/ngày</td>
+                <td>
+                  {s.leads_7d === undefined ? (
+                    "—"
+                  ) : (
+                    <>
+                      <strong>{s.leads_7d.toLocaleString("vi-VN")} tin</strong>
+                      <div className="field-hint">
+                        {s.last_lead_at ? `Tin gần nhất ${formatRelativeTime(s.last_lead_at)}` : "Chưa có tin đúng"}
+                      </div>
+                      {isIdleSource(s) && (
+                        <div className="source-idle">
+                          <Badge tone="warning">Chưa ra tin nào trong 7 ngày</Badge>
+                          <Button
+                            size="sm"
+                            aria-label={`Bỏ theo dõi ${s.name}: chưa ra tin nào trong 7 ngày`}
+                            onClick={() => void handleToggleFollow(s)}
+                          >
+                            Bỏ theo dõi
+                          </Button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </td>
                 <td>
                   <Badge
                   >
@@ -234,9 +353,9 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
 
       {/* Raw Post FTS Search Drawer (`post_search`) */}
       {ftsOpen && (
-        <Modal label="Tìm kiếm bài thô trong kho" size="lg">
+        <Modal label="Tìm trong tất cả bài đã đọc" size="lg">
             <ModalHeader>
-              <h3 style={{ margin: 0 }}>Tìm kiếm toàn văn trên kho bài thô (FTS5 không phân biệt dấu)</h3>
+              <h3 style={{ margin: 0 }}>Tìm trong tất cả bài đã đọc (không cần gõ dấu)</h3>
               <Button size="sm" onClick={() => setFtsOpen(false)}>
                 Đóng
               </Button>

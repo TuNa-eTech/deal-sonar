@@ -12,6 +12,7 @@ pub mod security;
 pub mod state;
 pub mod tray;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use dealsonar_core::{CoreEvent, OsNotification, OsNotificationHook};
@@ -40,6 +41,8 @@ pub fn run() {
     let start_minimized = is_minimized_startup(std::env::args());
     let exit_coord = ExitCoordinator::new();
     let exit_coord_for_setup = exit_coord.clone();
+    let notified_hide_to_tray = Arc::new(AtomicBool::new(false));
+    let notified_hide_to_tray_for_window = Arc::clone(&notified_hide_to_tray);
 
     let builder = tauri::Builder::default()
         // 1. Single-instance lock (`03-desktop.md §2` Step 1): runs BEFORE `.setup(...)`,
@@ -167,11 +170,20 @@ pub fn run() {
             Ok(())
         })
         // Hide-on-close (`03-desktop.md §2`): closing main window hides to tray instead of quitting
-        .on_window_event(|window, event| {
+        .on_window_event(move |window, event| {
             if window.label() == MAIN_WINDOW_LABEL {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
+                    if !notified_hide_to_tray_for_window.swap(true, Ordering::SeqCst) {
+                        let _ = window
+                            .app_handle()
+                            .notification()
+                            .builder()
+                            .title("DealSonar vẫn đang chạy nền")
+                            .body("Ứng dụng đang thu gọn ở khay hệ thống để tiếp tục canh tin mới. Nhấn chuột phải vào biểu tượng để thoát hẳn.")
+                            .show();
+                    }
                 }
             }
         })
@@ -225,13 +237,16 @@ pub fn run() {
             commands::ai_set_provider,
             commands::telegram_set_token,
             commands::telegram_test,
+            commands::daily_summary_send_test,
             commands::channel_list,
             commands::channel_remove,
             commands::webhook_add,
             commands::chrome_connect,
+            commands::chrome_set_automatic_scanning,
             commands::license_get,
             commands::license_set,
             commands::health_get,
+            commands::absence_dismiss,
             commands::first_news_status,
             commands::account_safety_report,
             commands::crawl_run_list,

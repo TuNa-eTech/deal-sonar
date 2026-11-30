@@ -11,12 +11,14 @@ impl CoreService {
         let now = now_ms();
         let items = self.rt.store.source_list(now)?;
         let last_errors = self.rt.get_source_last_errors()?;
+        let mut week = self.rt.store.source_week_stats(now)?;
 
         Ok(items
             .into_iter()
             .map(|item| {
                 let s = item.source;
                 let last_error = last_errors.get(&s.id).cloned();
+                let w = week.remove(&s.id).unwrap_or_default();
                 Source {
                     id: s.id,
                     platform: s.platform,
@@ -36,6 +38,10 @@ impl CoreService {
                     stored_post_count: item.stored_post_count,
                     last_error,
                     created_at: s.created_at,
+                    posts_7d: w.posts_7d,
+                    leads_7d: w.leads_7d,
+                    last_lead_at: w.last_lead_at,
+                    first_post_at: w.first_post_at,
                 }
             })
             .collect())

@@ -72,7 +72,7 @@ describe("Radar preview lifecycle", () => {
     const { initial, get } = await renderPreview();
     expect(await screen.findByText(/Đang chấm AI theo lô: đã chấm 0\/7/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Chạy lại xem thử/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Sửa tiêu chí và nguồn" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sửa lại tiêu chí" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Áp dụng & Bật radar" })).toBeDisabled();
     get.mockResolvedValue({ ...initial, status: "error", failed_posts: 7, error: "Kết nối AI bị gián đoạn" });
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Kết nối AI bị gián đoạn"), { timeout: 2500 });

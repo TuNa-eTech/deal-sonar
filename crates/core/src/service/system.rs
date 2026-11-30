@@ -46,6 +46,13 @@ impl CoreService {
         self.rt.compute_health_status(now_ms())
     }
 
+    /// Remember that the user closed the "máy đã tắt hoặc ngủ" notice `id`, so it does not show
+    /// again for the same absence.
+    pub fn absence_dismiss(&self, id: &str) -> CoreResult<HealthStatus> {
+        crate::workers::dismiss_absence(&self.rt.store, id)?;
+        self.rt.emit_health_if_changed(now_ms())
+    }
+
     /// Session incidents and scan activity over the last `days` days (default 30), for the
     /// long-running account-safety observation.
     pub fn account_safety_report(

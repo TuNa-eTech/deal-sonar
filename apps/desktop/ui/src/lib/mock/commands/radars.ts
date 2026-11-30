@@ -86,6 +86,9 @@ export const radarCommands: MockCommandTable = {
       created_at: now,
       updated_at: now,
       leads_24h: 0,
+      leads_7d: 0,
+      feedback_7d: 0,
+      wrong_7d: 0,
       false_positive_rate: 0,
       evaluated_posts_total: 0,
       rule_handled_pct: input.template_id?.startsWith("bds.") ? 80 : 0,
@@ -246,10 +249,21 @@ export const radarCommands: MockCommandTable = {
   radar_suggest_fields: async (args) => {
     const input = args.input as SuggestFieldsInput;
     const folded = removeVietnameseDiacritics(input.description).toLowerCase();
-    const topics = ["can ho", "chung cu", "thue nha", "tim tho", "dien nuoc", "sua", "xe cu", "tuyen dung"];
+    const topicGroups = [
+      ["can ho", "chung cu", "thue nha", "nha dat"],
+      ["tim tho", "dien nuoc", "dieu hoa", "sua"],
+      ["xe cu", "ban xe", "o to"],
+      ["tuyen dung", "viec lam"],
+    ];
     const suggestedSourceIds = input.suggest_sources ? state.sources
-      .filter(source => source.state === "ok" && topics.some(topic =>
-        folded.includes(topic) && removeVietnameseDiacritics(source.name).toLowerCase().includes(topic)))
+      .filter((source) => {
+        if (source.state !== "ok") return false;
+        const sourceName = removeVietnameseDiacritics(source.name).toLowerCase();
+        return topicGroups.some((terms) =>
+          terms.some((term) => folded.includes(term)) &&
+          terms.some((term) => sourceName.includes(term))
+        );
+      })
       .slice(0, 3).map(source => source.id) : [];
     if (input.template_id) {
       const tpl = TEMPLATES.find((t) => t.id === input.template_id);
@@ -265,6 +279,9 @@ export const radarCommands: MockCommandTable = {
           exclude_roles: tpl.match_policy.exclude_roles,
           assumptions: tpl.match_policy.assumptions ?? [],
           side_ambiguous: false,
+          suggested_user_profession: tpl.user_profession || null,
+          suggested_lead_ttl_hours: tpl.lead_ttl_hours ?? null,
+          suggested_notify_mode: tpl.notify_mode ?? null,
         } satisfies SuggestFieldsResult);
       }
     }
@@ -403,6 +420,18 @@ export const radarCommands: MockCommandTable = {
     }
     if (sideAmbiguous) clarifying.unshift("Bạn muốn tìm bài của người đang cần hay người đang cung cấp (ví dụ tìm xe hay tìm hàng)?");
 
+    const suggestedProfession = isBds
+      ? "Môi giới bất động sản"
+      : folded.includes("tho") || folded.includes("dien nuoc") || folded.includes("sua")
+        ? "Thợ kỹ thuật / dịch vụ"
+        : folded.includes("xe cu") || folded.includes("o to")
+          ? "Người thu mua / kinh doanh xe cũ"
+          : folded.includes("tuyen") || folded.includes("viec")
+            ? "Nhà tuyển dụng"
+            : null;
+    const suggestedTtlHours = isBds ? 168 : folded.includes("tho") || folded.includes("sua") ? 24 : 72;
+    const suggestedNotifyMode: "instant" | "digest" = folded.includes("tong hop") ? "digest" : "instant";
+
     const result: SuggestFieldsResult = {
       suggested_name: input.description.trim().slice(0, 48) || "Radar tuỳ chỉnh",
       want_intent: wantIntent,
@@ -413,6 +442,9 @@ export const radarCommands: MockCommandTable = {
       exclude_roles: excludePeers ? ["peer"] : [],
       assumptions,
       side_ambiguous: sideAmbiguous,
+      suggested_user_profession: suggestedProfession,
+      suggested_lead_ttl_hours: suggestedTtlHours,
+      suggested_notify_mode: suggestedNotifyMode,
       prefilter_hint: {
         any: ["can", "tim"],
         none: ["tuyen cong tac vien"],

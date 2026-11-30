@@ -36,7 +36,7 @@ export const LicenseSection: React.FC<{ s: SettingsScreenModel }> = ({ s }) => {
         <Input
           type="text"
           style={{ maxWidth: 420 }}
-          placeholder="Nhập khoá bản quyền Ed25519 (ví dụ: DS-PRO-2026-XXXX)…"
+          placeholder="Nhập mã kích hoạt gói Chuyên nghiệp (ví dụ: DS-PRO-2026-XXXX)…"
           value={licenseInput}
           onChange={(e) => setLicenseInput(e.target.value)}
         />

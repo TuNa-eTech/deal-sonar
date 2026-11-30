@@ -6,8 +6,36 @@ import { StepDescribe } from "./StepDescribe";
 import { StepFields } from "./StepFields";
 import { StepSources } from "./StepSources";
 import { StepPreview } from "./StepPreview";
-import { type RadarWizardProps, useRadarWizard } from "./useRadarWizard";
+import { type AiProgressStage, type RadarWizardProps, useRadarWizard } from "./useRadarWizard";
 import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from "../ui";
+
+const AI_PROGRESS_ITEMS: Array<{ stage: 1 | 2 | 3; label: string }> = [
+  { stage: 1, label: "Đang hiểu nhu cầu & tạo bộ lọc" },
+  { stage: 2, label: "Đang chọn nhóm Facebook phù hợp" },
+  { stage: 3, label: "Đang chấm thử trên bài thật" },
+];
+
+const AiProgressSteps: React.FC<{ stage: Exclude<AiProgressStage, null> }> = ({ stage }) => (
+  <ol className="radar-progress-steps" aria-label="Tiến trình thiết lập bằng AI" role="status">
+    {AI_PROGRESS_ITEMS.map((item) => {
+      const state = item.stage < stage ? "done" : item.stage === stage ? "active" : "pending";
+      return (
+        <li key={item.stage} className="radar-progress-step" data-state={state}>
+          <span className="radar-progress-marker" aria-hidden="true">
+            {state === "done" ? (
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M3.5 8.5L6.5 11.5L12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ) : (
+              item.stage
+            )}
+          </span>
+          <span>{item.label}</span>
+        </li>
+      );
+    })}
+  </ol>
+);
 
 export const RadarWizard: React.FC<RadarWizardProps> = (props) => {
   const w = useRadarWizard(props);
@@ -16,9 +44,11 @@ export const RadarWizard: React.FC<RadarWizardProps> = (props) => {
     setSourcesOpen, sourcesSuggested, step, setStep, previewState, attachedPreview,
     previewLoading, previewRunning, previewBusy, suggesting, saving, errorMsg,
     setErrorMsg, isEditingActive, preparePreview, handleSaveRadar,
+    advancedOpen, setAdvancedOpen, aiProgressStage, sideAmbiguous, chooseSide,
   } = w;
   const reviewing = step === 4;
   const busy = previewBusy || suggesting || saving;
+  const isFullMode = advancedOpen || Boolean(editRadar);
   const selectedSources = sources.filter(source => selectedSourceIds.includes(source.id));
 
   const close = () => {
@@ -29,6 +59,26 @@ export const RadarWizard: React.FC<RadarWizardProps> = (props) => {
       onClose();
     }
   };
+
+  const sourcesDisclosure = (
+    <details className="radar-ai-sources" open={sourcesOpen}
+      onToggle={event => setSourcesOpen(event.currentTarget.open)}>
+      <summary>
+        <span>
+          <strong>{selectedSourceIds.length
+            ? `${sourcesSuggested ? "AI đã chọn" : "Đã chọn"} ${selectedSourceIds.length} nhóm Facebook`
+            : "Nguồn Facebook"}</strong>
+          <span className="field-hint">
+            {selectedSources.length ? selectedSources.map(source => source.name).join(" · ")
+              : sources.length ? "AI sẽ tìm nhóm phù hợp khi phân tích mô tả."
+              : "Chưa có nhóm. Mở Facebook để thêm nguồn."}
+          </span>
+        </span>
+        <span className="radar-source-action">Xem nguồn</span>
+      </summary>
+      <StepSources w={w} />
+    </details>
+  );
 
   return (
     <Modal label="Trình tạo và sửa Radar" className="radar-studio radar-ai-wizard">
@@ -41,14 +91,15 @@ export const RadarWizard: React.FC<RadarWizardProps> = (props) => {
           <span className="radar-close-label">Đóng</span><span aria-hidden="true">×</span>
         </button>
         <nav className="radar-two-stages" aria-label="Các bước tạo Radar">
-          <span aria-current={reviewing ? undefined : "step"}><b>1</b> Thiết lập với AI</span>
-          <span aria-current={reviewing ? "step" : undefined}><b>2</b> Xem thử và bật</span>
+          <span aria-current={reviewing ? undefined : "step"}><b>1</b> Nhập nhu cầu</span>
+          <span aria-current={reviewing ? "step" : undefined}><b>2</b> Xem thử &amp; bật</span>
         </nav>
       </ModalHeader>
 
       <ModalBody className="radar-studio-body">
         {errorMsg && <div role="alert" className="health-banner danger">{errorMsg}</div>}
-        {reviewing ? <StepPreview w={w} /> : (
+        {aiProgressStage !== null && <AiProgressSteps stage={aiProgressStage} />}
+        {reviewing ? <StepPreview w={w} /> : isFullMode ? (
           <fieldset className="radar-ai-setup" disabled={busy}>
             <legend className="radar-setup-title">Bạn muốn tìm gì?</legend>
             <div className="radar-ai-columns">
@@ -59,23 +110,26 @@ export const RadarWizard: React.FC<RadarWizardProps> = (props) => {
                 <StepFields w={w} />
               </section>
             </div>
-            <details className="radar-ai-sources" open={sourcesOpen}
-              onToggle={event => setSourcesOpen(event.currentTarget.open)}>
-              <summary>
-                <span>
-                  <strong>{selectedSourceIds.length
-                    ? `${sourcesSuggested ? "AI đã chọn" : "Đã chọn"} ${selectedSourceIds.length} nhóm Facebook`
-                    : "Nguồn Facebook"}</strong>
-                  <span className="field-hint">
-                    {selectedSources.length ? selectedSources.map(source => source.name).join(" · ")
-                      : sources.length ? "AI sẽ tìm nhóm phù hợp khi phân tích mô tả."
-                      : "Chưa có nhóm. Mở Facebook để thêm nguồn."}
-                  </span>
-                </span>
-                <span className="radar-source-action">Xem nguồn</span>
-              </summary>
-              <StepSources w={w} />
-            </details>
+            {sourcesDisclosure}
+          </fieldset>
+        ) : (
+          <fieldset className="radar-ai-setup radar-simple-setup" disabled={busy}>
+            <legend className="radar-setup-title">Bạn muốn tìm gì?</legend>
+            <StepDescribe w={w} />
+            {sideAmbiguous && (
+              <div role="group" aria-label="Chọn phía giao dịch" className="radar-ambiguous-card">
+                <strong>Chưa rõ bạn muốn theo dõi bài của ai.</strong>
+                <p className="field-hint">
+                  Chọn một phía để AI tiếp tục chọn nhóm và chấm thử trên bài thật.
+                </p>
+                <div className="toolbar-row">
+                  <Button size="sm" onClick={() => chooseSide("demand")}>Người đang cần mua / thuê / tìm</Button>
+                  <Button size="sm" onClick={() => chooseSide("supply")}>Người đang bán / cho thuê / cung cấp</Button>
+                  <Button size="sm" onClick={() => chooseSide("any")}>Giữ cả hai chiều</Button>
+                </div>
+              </div>
+            )}
+            {sourcesOpen && sourcesDisclosure}
           </fieldset>
         )}
       </ModalBody>
@@ -83,7 +137,7 @@ export const RadarWizard: React.FC<RadarWizardProps> = (props) => {
       <ModalFooter className="radar-studio-footer radar-ai-actions">
         {reviewing ? (
           <>
-            <Button disabled={busy} onClick={() => setStep(1)}>Sửa tiêu chí và nguồn</Button>
+            <Button disabled={busy} onClick={() => { setAdvancedOpen(true); setStep(1); }}>Sửa lại tiêu chí</Button>
             <div className="radar-review-actions">
               <Button disabled={busy} onClick={() => void handleSaveRadar(false)}>Giữ bản nháp</Button>
               <Button variant="primary"
@@ -93,15 +147,25 @@ export const RadarWizard: React.FC<RadarWizardProps> = (props) => {
               </Button>
             </div>
           </>
-        ) : (
+        ) : isFullMode ? (
           <>
             <span className="field-hint">
               {editRadar ? "Xem thử cấu hình trước khi áp dụng." : "DealSonar lưu bản nháp khi chạy xem thử."}
             </span>
             <div className="radar-review-actions">
-              <Button disabled={busy} onClick={onClose}>Lưu bản nhập & Đóng</Button>
+              <Button disabled={busy} onClick={onClose}>Lưu bản nháp &amp; Đóng</Button>
               <Button variant="primary" disabled={busy || !description.trim()} onClick={() => void preparePreview()}>
                 {suggesting ? "AI đang chuẩn bị…" : "Chạy xem thử"}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <Button disabled={busy} onClick={() => setAdvancedOpen(true)}>Tùy chỉnh chi tiết</Button>
+            <div className="radar-review-actions">
+              <Button disabled={busy} onClick={onClose}>Lưu bản nháp &amp; Đóng</Button>
+              <Button variant="primary" disabled={busy || !description.trim()} onClick={() => void preparePreview()}>
+                {suggesting ? "AI đang chuẩn bị…" : "Tạo & xem thử với AI"}
               </Button>
             </div>
           </>

@@ -302,6 +302,10 @@ export type CrawlPausePayload = {
 
 export type CrawlResumePayload = EmptyPayload;
 
+export type CrawlSetAutomaticPayload = {
+  enabled: boolean;
+};
+
 export type AckPayload = {
   accepted: number;
   duplicates: number;
@@ -331,6 +335,7 @@ export interface DesktopToExtPayloadMap {
   "crawl.request": CrawlRequestPayload;
   "crawl.pause": CrawlPausePayload;
   "crawl.resume": CrawlResumePayload;
+  "crawl.set_automatic": CrawlSetAutomaticPayload;
   "ack": AckPayload;
   "pong": PongPayload;
   "error": ErrorPayload;
@@ -421,6 +426,7 @@ const DESKTOP_MESSAGE_TYPES = new Set<DesktopMessageType>([
   "crawl.request",
   "crawl.pause",
   "crawl.resume",
+  "crawl.set_automatic",
   "ack",
   "pong",
   "error",
@@ -478,6 +484,11 @@ function validateDesktopPayload(type: DesktopMessageType, payload: Record<string
       return null;
     case "crawl.resume":
     case "pong":
+      return null;
+    case "crawl.set_automatic":
+      if (typeof payload.enabled !== "boolean") {
+        return "crawl.set_automatic requires enabled (boolean)";
+      }
       return null;
     case "ack":
       if (typeof payload.accepted !== "number" || typeof payload.duplicates !== "number") {

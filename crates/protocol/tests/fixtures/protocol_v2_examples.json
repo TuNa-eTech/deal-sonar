@@ -233,6 +233,16 @@
         "message": "DealSonar desktop app is not running or local IPC is unavailable",
         "retryable": true
       }
+    },
+    {
+      "v": 2,
+      "id": "01JCF7Z3K80000000000000010",
+      "ts": 1794384995000,
+      "reply_to": null,
+      "type": "crawl.set_automatic",
+      "payload": {
+        "enabled": true
+      }
     }
   ]
 }

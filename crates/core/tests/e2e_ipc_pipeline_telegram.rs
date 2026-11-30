@@ -812,6 +812,18 @@ async fn full_e2e_ipc_pipeline_telegram_feedback_and_export() {
         "inline keyboard must contain {expected_cb}, got {markup_str}"
     );
 
+    // Actionable alert: tap-to-call phone line right after the summary + Zalo button from the post phone.
+    assert!(
+        alert_msg.text.contains("📞 0909 123 456"),
+        "alert must show the phone line, got {}",
+        alert_msg.text
+    );
+    assert!(
+        markup_str.contains("https://zalo.me/0909123456"),
+        "inline keyboard must contain the Zalo button, got {markup_str}"
+    );
+    assert!(markup_str.contains(&format!("fb:{}:contacted", lead.id)));
+
     // Verify `lead:new` and `lead:updated` events were broadcast
     let mut saw_lead_new = false;
     let mut saw_lead_updated = false;
@@ -852,6 +864,97 @@ async fn full_e2e_ipc_pipeline_telegram_feedback_and_export() {
         Some(FeedbackLabel::Correct),
         "Telegram callback feedback must update lead feedback_label"
     );
+
+    // 7b. Telegram `📞 Đã liên hệ` tap: moves an early-stage lead to `Contacted` like the desktop
+    // CRM does, but never pulls a later-stage lead back.
+    let contacted_cb = format!("fb:{}:contacted", lead.id);
+    let contacted_update = |update_id: i64, cbq_id: &str| {
+        json!({
+            "update_id": update_id,
+            "callback_query": {
+                "id": cbq_id,
+                "message": {
+                    "message_id": 102,
+                    "chat": { "id": 555666, "type": "private" },
+                    "text": alert_msg.text,
+                    "reply_markup": alert_msg.reply_markup
+                },
+                "data": contacted_cb
+            }
+        })
+    };
+
+    // Stale button on a lead already `won` on desktop: nothing changes, no `lead:updated`.
+    service
+        .lead_set_status(&lead.id, LeadStatus::Won, None)
+        .expect("set won");
+    while events_rx.try_recv().is_ok() {}
+    tg_server.push_update(contacted_update(1003, "cbq_contacted_won"));
+    service
+        .tick_workers_now()
+        .await
+        .expect("tick telegram contacted callback on won lead");
+    let won_detail = service.lead_get(&lead.id).expect("lead_get after won tap");
+    assert_eq!(won_detail.lead.status, LeadStatus::Won);
+    assert!(
+        !won_detail.events.iter().any(|e| e.kind == "status_changed"
+            && e.data
+                .as_ref()
+                .is_some_and(|d| d.get("to") == Some(&json!("contacted")))),
+        "tap on a won lead must not log a contacted transition"
+    );
+    while let Ok(ev) = events_rx.try_recv() {
+        assert!(
+            !matches!(&ev, CoreEvent::LeadUpdated(l) if l.id == lead.id),
+            "tap on a won lead must not emit lead:updated, got {ev:?}"
+        );
+    }
+
+    // `ignored` lead moves to `contacted`.
+    service
+        .lead_set_status(&lead.id, LeadStatus::Ignored, None)
+        .expect("set ignored");
+    while events_rx.try_recv().is_ok() {}
+    tg_server.push_update(contacted_update(1004, "cbq_contacted"));
+    service
+        .tick_workers_now()
+        .await
+        .expect("tick telegram contacted callback");
+
+    let contacted_detail = service
+        .lead_get(&lead.id)
+        .expect("lead_get after contacted");
+    assert_eq!(contacted_detail.lead.status, LeadStatus::Contacted);
+    assert!(
+        contacted_detail
+            .events
+            .iter()
+            .any(|e| e.kind == "status_changed"
+                && e.data
+                    .as_ref()
+                    .is_some_and(|d| d.get("to") == Some(&json!("contacted")))),
+        "status change must be logged like a desktop CRM change, got {:?}",
+        contacted_detail.events
+    );
+    let mut saw_contacted_event = false;
+    while let Ok(ev) = events_rx.try_recv() {
+        if let CoreEvent::LeadUpdated(l) = ev {
+            if l.id == lead.id && l.status == LeadStatus::Contacted {
+                saw_contacted_event = true;
+            }
+        }
+    }
+    assert!(saw_contacted_event, "must emit lead:updated with Contacted");
+    {
+        let st = tg_server.state.lock().expect("tg lock");
+        assert!(st.callback_answers.iter().any(|a| {
+            a["callback_query_id"] == "cbq_contacted" && a["text"] == "Đã ghi nhận: đã liên hệ"
+        }));
+        let edit = st.edited_markups.last().expect("edited markup").to_string();
+        assert!(edit.contains("📞 Đã liên hệ"));
+        assert!(edit.contains("https://zalo.me/0909123456"));
+        assert!(edit.contains("https://www.facebook.com/"));
+    }
 
     // 8. Dynamic `lead_list` filtering + CRM status update + CSV & Pro XLSX export
     let filtered_match = service

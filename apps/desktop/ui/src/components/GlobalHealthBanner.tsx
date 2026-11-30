@@ -1,6 +1,6 @@
 import React from "react";
 import type { HealthStatus } from "../types/ipc";
-import { formatExactTime } from "../lib/format";
+import { formatAbsenceMessage, formatExactTime } from "../lib/format";
 import { openSafeSetupUrl } from "../lib/security";
 import { Button } from "./ui";
 
@@ -9,8 +9,11 @@ interface GlobalHealthBannerProps {
   onRetryConnect: () => void;
   onRetryAi: () => void;
   onResumeCrawl: () => void;
+  onEnableAutoScan?: () => void;
   onOpenRadars: () => void;
   onOpenHealth?: () => void;
+  /** Closes the "máy đã tắt hoặc ngủ" notice for good (it does not come back for the same absence). */
+  onDismissAbsence?: (id: string) => void;
 }
 
 export const GlobalHealthBanner: React.FC<GlobalHealthBannerProps> = ({
@@ -18,8 +21,10 @@ export const GlobalHealthBanner: React.FC<GlobalHealthBannerProps> = ({
   onRetryConnect,
   onRetryAi,
   onResumeCrawl,
+  onEnableAutoScan,
   onOpenRadars,
   onOpenHealth,
+  onDismissAbsence,
 }) => {
   if (!health) return null;
 
@@ -83,7 +88,7 @@ export const GlobalHealthBanner: React.FC<GlobalHealthBannerProps> = ({
             size="sm"
             onClick={() => openSafeSetupUrl("https://www.facebook.com")}
           >
-            Mở facebook.com
+            Mở Facebook trong Chrome
           </Button>
           <Button
             variant="primary" size="sm"
@@ -150,7 +155,44 @@ export const GlobalHealthBanner: React.FC<GlobalHealthBannerProps> = ({
     );
   }
 
-  if (health.extension_connected && health.facebook_session==="ok" && (health.automatic_scanning!==true || health.crawl_paused) && !hasFbIssue) banners.push(<div key="operation" className="health-banner info" role="status"><span>{health.crawl_paused?"Thu thập đang tạm dừng.":health.automatic_scanning===false?"Chỉ quét thủ công. Bật Quét tự động trong tiện ích Chrome để nhận bài theo lịch.":"Chưa xác nhận chế độ quét. Mở tiện ích Chrome để đồng bộ trạng thái."}</span></div>);
+  // 5. The machine or app was off during active hours: say what was missed and how the catch-up goes.
+  if (health.absence) {
+    const { id, catchup } = health.absence;
+    banners.push(
+      <div key="absence" className="health-banner info" role="status" data-catchup={catchup}>
+        <span>{formatAbsenceMessage(health.absence)}</span>
+        {onDismissAbsence && (
+          <Button size="sm" onClick={() => onDismissAbsence(id)}>
+            Đóng
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  if (
+    health.extension_connected &&
+    health.facebook_session === "ok" &&
+    (health.automatic_scanning !== true || health.crawl_paused) &&
+    !hasFbIssue
+  ) {
+    banners.push(
+      <div key="operation" className="health-banner info" role="status">
+        <span>
+          {health.crawl_paused
+            ? "Thu thập đang tạm dừng."
+            : health.automatic_scanning === false
+              ? "Chỉ quét thủ công. Bật Quét tự động để nhận bài theo lịch."
+              : "Chưa xác nhận chế độ quét. Mở tiện ích Chrome để đồng bộ trạng thái."}
+        </span>
+        {!health.crawl_paused && health.automatic_scanning === false && onEnableAutoScan && (
+          <Button size="sm" variant="primary" onClick={onEnableAutoScan}>
+            Bật quét tự động
+          </Button>
+        )}
+      </div>
+    );
+  }
   if (banners.length === 0) return null;
 
   // One problem at a time, most severe first: a stack of alerts teaches people to ignore all of them.

@@ -8,6 +8,7 @@ import { getQueue, runtime, storage } from "./context";
 import { executeActiveCrawl } from "./crawl";
 import {
   abortActiveCrawlIfRunning,
+  emitSessionStatusDirect,
   flushOutboundQueue,
   postOverNativePort,
   scheduleFastReconnect,
@@ -91,6 +92,21 @@ export async function handleDesktopEnvelope(env: DesktopEnvelope): Promise<void>
       await updateActionBadge(updated);
       await syncSchedulerAlarm(updated, now);
       void runSchedulerTick();
+      return;
+    }
+
+    case "crawl.set_automatic": {
+      const updated = await storage.update((state) => {
+        state.automatic_scanning = env.payload.enabled;
+        state.connection.last_seen_at = now;
+        return state;
+      }, now);
+      await updateActionBadge(updated);
+      await syncSchedulerAlarm(updated, now);
+      await emitSessionStatusDirect(updated.session.state, updated.session.detail);
+      if (env.payload.enabled) {
+        void runSchedulerTick();
+      }
       return;
     }
 

@@ -122,7 +122,7 @@ Giao diện gọi nhân qua lệnh Tauri (yêu cầu–trả lời) và nhận s
 | Tin | `lead_list` (lọc, sắp xếp, phân trang), `lead_get`, `lead_set_status`, `lead_update_field`, `lead_feedback`, `lead_export` |
 | Bài | `post_get`, `post_search`, `evaluation_list_rejected` |
 | Danh bạ (P1) | `contact_list`, `contact_get`, `contact_block`, `contact_note` |
-| Cài đặt | `settings_get`, `settings_set`, `ai_probe`, `ai_set_provider`, `telegram_set_token`, `telegram_test`, `chrome_connect`, `license_set` |
+| Cài đặt | `settings_get`, `settings_set`, `ai_probe`, `ai_set_provider`, `telegram_set_token`, `telegram_test`, `daily_summary_send_test`, `chrome_connect`, `license_set` |
 | Sức khoẻ | `health_get`, `crawl_run_list`, `ai_usage_get` |
 | Dữ liệu | `data_backup`, `data_purge`, `data_delete_all` |
 

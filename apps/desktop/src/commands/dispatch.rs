@@ -81,8 +81,12 @@ pub async fn invoke_command_json(
         "radar_update" => to_json(c.radar_update(parse_arg(map, "input")?)?),
         "radar_suggest_fields" => to_json(c.radar_suggest_fields(parse_arg(map, "input")?).await?),
         "radar_set_status" => to_json(
-            c.radar_set_status_from_desktop(&parse_arg::<String>(map, "id")?, parse_arg(map, "status")?, map.get("preview_id").and_then(Value::as_str))
-                .await?,
+            c.radar_set_status_from_desktop(
+                &parse_arg::<String>(map, "id")?,
+                parse_arg(map, "status")?,
+                map.get("preview_id").and_then(Value::as_str),
+            )
+            .await?,
         ),
         "radar_preview_start" => to_json(c.radar_preview_start(parse_arg(map, "input")?).await?),
         "radar_preview_cancel" => to_json(
@@ -224,6 +228,7 @@ pub async fn invoke_command_json(
             let channel_id: Option<String> = parse_opt_arg(map, "channel_id")?;
             to_json(c.telegram_test(channel_id.as_deref()).await?)
         }
+        "daily_summary_send_test" => to_json(c.daily_summary_send_test()?),
         "channel_list" => to_json(c.channel_list()?),
         "channel_remove" => to_json(c.channel_remove(&parse_arg::<String>(map, "id")?)?),
         "webhook_add" => {
@@ -240,11 +245,15 @@ pub async fn invoke_command_json(
                 resume_crawl: resume_crawl.unwrap_or(false),
             }))?)
         }
+        "chrome_set_automatic_scanning" => {
+            to_json(c.chrome_set_automatic_scanning(parse_arg::<bool>(map, "enabled")?)?)
+        }
         "license_get" => to_json(c.license_get()?),
         "license_set" => to_json(c.license_set(&parse_arg::<String>(map, "license_key")?)?),
 
         // 9. Health, Diagnostics, Data Lifecycle, External URL
         "health_get" => to_json(c.health_get()?),
+        "absence_dismiss" => to_json(c.absence_dismiss(&parse_arg::<String>(map, "id")?)?),
         "first_news_status" => to_json(c.first_news_status()?),
         "account_safety_report" => {
             let days: Option<u32> = parse_opt_arg(map, "days")?;

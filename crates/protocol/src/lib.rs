@@ -227,6 +227,9 @@ pub enum Body {
     #[serde(rename = "crawl.resume")]
     CrawlResume {},
 
+    #[serde(rename = "crawl.set_automatic")]
+    CrawlSetAutomatic { enabled: bool },
+
     #[serde(rename = "ack")]
     Ack { accepted: u32, duplicates: u32 },
 
@@ -256,6 +259,7 @@ impl Body {
             Self::CrawlRequest { .. } => "crawl.request",
             Self::CrawlPause { .. } => "crawl.pause",
             Self::CrawlResume {} => "crawl.resume",
+            Self::CrawlSetAutomatic { .. } => "crawl.set_automatic",
             Self::Ack { .. } => "ack",
             Self::Pong {} => "pong",
             Self::Error { .. } => "error",

@@ -2,6 +2,54 @@
 
 use super::*;
 
+/// Wrong labels, in the order used to break ties for the most common reason.
+const WRONG_LABELS: [&str; 5] = ["irrelevant", "peer", "duplicate", "spam", "wrong_fields"];
+
+/// Leads with feedback in the window, how many were reported wrong, and the most common reason.
+/// Only each lead's latest label counts, so changing one's mind does not double count.
+pub(super) fn week_feedback(
+    conn: &Connection,
+    radar_id: &str,
+    since_ms: i64,
+) -> Result<(i64, i64, Option<String>), StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT f.evaluation_id, f.label
+         FROM feedback f
+         JOIN radar_versions rv ON rv.id = f.radar_version_id
+         WHERE rv.radar_id = ?1
+           AND f.created_at >= ?2
+           AND f.origin != 'preview'
+           AND f.label != 'missed'
+         ORDER BY f.created_at ASC, f.id ASC",
+    )?;
+    let mut latest: std::collections::HashMap<String, String> = Default::default();
+    for row in stmt.query_map(params![radar_id, since_ms], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })? {
+        let (evaluation_id, label) = row?;
+        latest.insert(evaluation_id, label);
+    }
+
+    let mut wrong_counts = [0i64; WRONG_LABELS.len()];
+    for label in latest.values() {
+        if let Some(i) = WRONG_LABELS.iter().position(|l| l == label) {
+            wrong_counts[i] += 1;
+        }
+    }
+    let wrong: i64 = wrong_counts.iter().sum();
+    let mut top: Option<(usize, i64)> = None;
+    for (i, &count) in wrong_counts.iter().enumerate() {
+        if count > 0 && top.map_or(true, |(_, best)| count > best) {
+            top = Some((i, count));
+        }
+    }
+    Ok((
+        latest.len() as i64,
+        wrong,
+        top.map(|(i, _)| WRONG_LABELS[i].to_string()),
+    ))
+}
+
 impl Store {
     /// Compute 7-day pipeline funnel statistics (`05-pipeline-rules.md §11`).
     /// Pass `Some(radar_id)` for a single radar or `None` for global Health funnel stats.

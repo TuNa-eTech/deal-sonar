@@ -38,23 +38,25 @@ Dùng `sendMessage` với `parse_mode: "HTML"`, tắt xem trước liên kết. 
 
 Cần thuê chung cư 2PN khu Cầu Giấy, 12–15 triệu, vào ở ngay
 
+📞 0912 345 678
+
 • Giá: 12–15 triệu/tháng
 • Khu vực: Cầu Giấy, Hà Nội
 • Phòng ngủ: 2
-• SĐT: 0912 345 678
 
 👥 Hội thuê nhà Cầu Giấy · Nguyễn Văn A · 5 phút trước
 🔁 Cũng xuất hiện ở 2 group khác
 
-[ Mở bài viết ]  [ ✅ Đúng ]  [ ❌ Sai ]
+[ Mở bài viết ]  [ 💬 Zalo ]
+[ ✅ Đúng ]  [ ❌ Sai ]  [ 📞 Đã liên hệ ]
 ```
 
 - Dòng đầu: tên radar. Dòng hai: `summary`.
 - Danh sách trường: chỉ các trường có `show_in_alert` và có giá trị, theo thứ tự `order`, hiển thị bằng nhãn của trường và giá trị đã định dạng theo kiểu.
-- Số điện thoại hiển thị ở dạng quốc nội để Telegram tự nhận thành liên kết gọi.
+- Dòng `📞` nằm ngay sau `summary` khi tin có số điện thoại (trường kiểu `phone` đã trích hoặc số trong bài). Số Việt Nam viết dạng quốc nội (`+84` đổi thành `0`, nhóm 4-3-3) để Telegram tự nhận thành liên kết gọi; tối đa 2 số, số di động xếp trước; số đã hiện ở dòng này không lặp lại trong danh sách trường.
 - Dòng nguồn: tên group, tên tác giả, thời gian tương đối tính từ `created_at` (hoặc "vừa thấy" nếu thiếu giờ đăng).
 - "Cũng xuất hiện ở" chỉ hiện khi cụm trùng có hơn một nguồn.
-- Nút: "Mở bài viết" là nút liên kết tới `permalink`. "Đúng" và "Sai" là nút gọi lại (P1).
+- Nút hàng 1: "Mở bài viết" là nút liên kết tới `permalink`; "💬 Zalo" chỉ hiện khi có số di động Việt Nam, trỏ tới `https://zalo.me/<số dạng 0xxxxxxxxx>` (chỉ nhận đúng host `zalo.me` với đường dẫn toàn chữ số). Hàng 2: "Đúng", "Sai", "📞 Đã liên hệ" là nút gọi lại (P1).
 - Tin dài quá 4.096 ký tự: cắt `summary` và giá trị trường kiểu `text`; không bao giờ cắt liên kết.
 
 ### 2.3 Nhận phản hồi từ Telegram (P1)
@@ -65,11 +67,12 @@ Bộ nhận Telegram thăm dò dài `getUpdates` (thời gian chờ 50 giây, l�
 |---|---|
 | `/start` | Tạo kênh nếu chưa có |
 | Bấm "Đúng" | Ghi `feedback(label = correct, origin = telegram)`; sửa tin để nút đổi thành "✅ Đã ghi nhận" |
+| Bấm "Đã liên hệ" | Chuyển tin sang `Contacted` như khi đổi trạng thái trong app (ghi `status_changed`, phát `lead:updated`); trả lời "Đã chuyển sang Đã liên hệ"; sửa tin để nút đổi thành "📞 Đã liên hệ" |
 | Bấm "Sai" | Sửa tin để hiện hàng nút lý do: Không liên quan · Cùng nghề · Trùng · Rác; bấm một lý do thì ghi `feedback` tương ứng |
 | `/pause`, `/resume` | Tạm dừng hoặc bật lại mọi thông báo |
 | `/status` | Trả lời trạng thái: số radar đang chạy, tin hôm nay, sức khoẻ |
 
-Dữ liệu trong nút gọi lại có dạng `fb:<lead_id>:<label>` (dưới 64 byte, giới hạn của Telegram). Chỉ chấp nhận gọi lại từ `chat_id` đã đăng ký.
+Dữ liệu trong nút gọi lại có dạng `fb:<lead_id>:<label>` hoặc `fb:<lead_id>:contacted` (dưới 64 byte, giới hạn của Telegram). Mọi bàn phím sau khi bấm (lý do, "Đã ghi nhận", "Đã liên hệ") giữ lại cả hai nút liên kết. Chỉ chấp nhận gọi lại từ `chat_id` đã đăng ký.
 
 Khi máy tắt, lượt bấm nằm chờ ở Telegram (tối đa 24 giờ) và được xử lý khi app chạy lại.
 

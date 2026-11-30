@@ -349,4 +349,50 @@ impl CoreService {
             .crawl_paused;
         self.set_crawl_paused(!currently_paused)
     }
+
+    /// Enable or disable scheduled automatic scanning on connected Chrome extension profiles.
+    pub fn chrome_set_automatic_scanning(&self, enabled: bool) -> CoreResult<HealthStatus> {
+        self.ensure_not_shutting_down()?;
+        let now = now_ms();
+
+        {
+            let mut hub = self.rt.ipc_hub.state.lock().expect("ipc state lock");
+            if hub.connections.is_empty() {
+                return Err(CoreError::Validation(
+                    "Chưa kết nối tiện ích Chrome. Hãy mở Google Chrome có cài DealSonar trước."
+                        .to_string(),
+                ));
+            }
+            let paused = hub.crawl_paused;
+            for conn in hub.connections.values_mut() {
+                match conn.crawl_runtime.as_mut() {
+                    Some((checked_at, runtime)) => {
+                        *checked_at = now;
+                        runtime.automatic_scanning = enabled;
+                        if !enabled {
+                            runtime.next_crawl_at = None;
+                        }
+                    }
+                    None => {
+                        conn.crawl_runtime = Some((
+                            now,
+                            dealsonar_protocol::CrawlRuntimeStatus {
+                                automatic_scanning: enabled,
+                                paused,
+                                next_crawl_at: None,
+                                last_crawl_at: None,
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+
+        self.rt
+            .ipc_hub
+            .send_to_profile(None, &Envelope::new(Body::CrawlSetAutomatic { enabled }));
+
+        self.rt.emit_health_if_changed(now)?;
+        self.health_get()
+    }
 }

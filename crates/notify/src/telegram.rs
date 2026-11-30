@@ -204,6 +204,11 @@ pub enum TelegramIncomingEvent {
         lead_id: String,
         label: String,
     },
+    /// User tapped `📞 Đã liên hệ` (`fb:<lead_id>:contacted`).
+    LeadContacted {
+        chat_id: i64,
+        lead_id: String,
+    },
     PauseCommand {
         chat_id: i64,
     },
@@ -817,13 +822,13 @@ impl TelegramClient {
                     continue;
                 }
 
-                let existing_url_btn = extract_existing_url_button(msg.reply_markup.as_ref());
+                let existing_url_btns = extract_existing_url_buttons(msg.reply_markup.as_ref());
 
                 if let Some((lead_id, action)) = parse_feedback_callback_data(raw_data) {
                     match action {
                         "correct" => {
                             if let Ok(kb) =
-                                build_acknowledged_keyboard("✅ Đã ghi nhận", existing_url_btn)
+                                build_acknowledged_keyboard("✅ Đã ghi nhận", existing_url_btns)
                             {
                                 let _ = self
                                     .edit_message_reply_markup(token, chat_id, msg.message_id, &kb)
@@ -839,7 +844,7 @@ impl TelegramClient {
                             });
                         }
                         "wrong" => {
-                            if let Ok(kb) = build_wrong_reasons_keyboard(lead_id, existing_url_btn)
+                            if let Ok(kb) = build_wrong_reasons_keyboard(lead_id, existing_url_btns)
                             {
                                 let _ = self
                                     .edit_message_reply_markup(token, chat_id, msg.message_id, &kb)
@@ -853,9 +858,29 @@ impl TelegramClient {
                                 )
                                 .await;
                         }
+                        "contacted" => {
+                            if let Ok(kb) =
+                                build_acknowledged_keyboard("📞 Đã liên hệ", existing_url_btns)
+                            {
+                                let _ = self
+                                    .edit_message_reply_markup(token, chat_id, msg.message_id, &kb)
+                                    .await;
+                            }
+                            let _ = self
+                                .answer_callback_query(
+                                    token,
+                                    &cb.id,
+                                    Some("Đã ghi nhận: đã liên hệ"),
+                                )
+                                .await;
+                            events.push(TelegramIncomingEvent::LeadContacted {
+                                chat_id,
+                                lead_id: lead_id.to_string(),
+                            });
+                        }
                         "irrelevant" | "peer" | "duplicate" | "spam" => {
                             if let Ok(kb) =
-                                build_acknowledged_keyboard("📝 Đã ghi nhận", existing_url_btn)
+                                build_acknowledged_keyboard("📝 Đã ghi nhận", existing_url_btns)
                             {
                                 let _ = self
                                     .edit_message_reply_markup(token, chat_id, msg.message_id, &kb)
@@ -948,18 +973,21 @@ fn extract_chat_title(chat: &TgChat) -> String {
     }
 }
 
-fn extract_existing_url_button(
+fn extract_existing_url_buttons(
     markup: Option<&InlineKeyboardMarkup>,
-) -> Option<InlineKeyboardButton> {
-    let markup = markup?;
-    for row in &markup.inline_keyboard {
-        for btn in row {
-            if let Some(url) = btn.url.as_deref() {
-                if validate_https_permalink(url).is_ok() {
-                    return Some(btn.clone());
-                }
-            }
-        }
-    }
-    None
+) -> Vec<InlineKeyboardButton> {
+    let Some(markup) = markup else {
+        return Vec::new();
+    };
+    markup
+        .inline_keyboard
+        .iter()
+        .flatten()
+        .filter(|btn| {
+            btn.url
+                .as_deref()
+                .is_some_and(|url| validate_https_permalink(url).is_ok())
+        })
+        .cloned()
+        .collect()
 }

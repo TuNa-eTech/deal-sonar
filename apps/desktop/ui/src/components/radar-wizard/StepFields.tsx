@@ -1,13 +1,13 @@
 // Step 2: confirm intent, hard filters, and extracted fields.
 
 import React from "react";
-import { parseFieldValue } from "../../lib/fieldValues";
+import { OP_LABELS, opsForField } from "../../lib/conditionTree";
 import { FIELD_TYPE_LABELS, slugifyFieldKey } from "../../lib/format";
-import type { HardFilter, FieldType } from "../../types/ipc";
+import type { FilterOperator, HardFilter, FieldType } from "../../types/ipc";
 import type { RadarWizardModel } from "./useRadarWizard";
 import { INTENT_LABELS } from "./constants";
 import { Button, Card, Input, Select } from "../ui";
-import { ConditionEditor } from "./ConditionEditor";
+import { ConditionEditor, ValueInput } from "./ConditionEditor";
 
 export const StepFields: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
   const {
@@ -44,12 +44,15 @@ export const StepFields: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
     removeField,
   } = w;
   const selectedSources = sources.filter(source => selectedSourceIds.includes(source.id));
+  const [conditionOpen, setConditionOpen] = React.useState(Boolean(condition));
+  React.useEffect(() => {
+    if (condition) setConditionOpen(true);
+  }, [condition]);
 
   return (
     <div>
       {sideAmbiguous && (
-        <Card role="group" aria-label="Chọn phía giao dịch"
-          style={{ background: "var(--warning-soft)", borderColor: "var(--warning)", marginBottom: 12 }}>
+        <div role="group" aria-label="Chọn phía giao dịch" className="radar-ambiguous-card">
           <strong>Chưa rõ bạn muốn theo dõi bài của ai.</strong>
           <p className="field-hint">
             Radar đang giữ trung tính (cả hai chiều) và không loại bài của người cùng nghề để không bỏ sót.
@@ -60,7 +63,7 @@ export const StepFields: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
             <Button size="sm" onClick={() => chooseSide("supply")}>Người đang bán / cho thuê / cung cấp</Button>
             <Button size="sm" onClick={() => chooseSide("any")}>Giữ cả hai chiều</Button>
           </div>
-        </Card>
+        </div>
       )}
       {!clarifyingDismissed && clarifyingQuestions.length > 0 && (
         <Card style={{ background: "var(--warning-soft)", borderColor: "var(--warning)", marginBottom: 12 }}>
@@ -119,63 +122,64 @@ export const StepFields: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
           ))}
           <Button size="sm" disabled={assumptions.length >= 5} onClick={() => setAssumptions(items => [...items, ""])}>+ Thêm giả định</Button>
         </div>
-        <h4>Điều kiện bắt buộc</h4>
-        {hardFilters.map((filter, index) => {
-          const field = fields.find(candidate => candidate.key === filter.field);
-          const update = (patch: Partial<HardFilter>) => setHardFilters(items =>
-            items.map((item, row) => row === index ? { ...item, ...patch } : item));
-          return <div className="hard-filter-row" key={index}>
-            <Select aria-label={`Trường điều kiện ${index + 1}`} value={filter.field}
-              onChange={event => update({ field: event.target.value, value: null })}>
-              {fields.map(candidate => <option key={candidate.key} value={candidate.key}>{candidate.label}</option>)}
-            </Select>
-            <Select aria-label={`So sánh ${index + 1}`} value={filter.op}
-              onChange={event => update({ op: event.target.value as HardFilter["op"], value: null })}>
-              <option value="eq">Bằng</option>
-              <option value="ne">Khác</option>
-              <option value="lt">Dưới</option>
-              <option value="lte">Không quá</option>
-              <option value="gt">Trên</option>
-              <option value="gte">Ít nhất</option>
-              <option value="between">Trong khoảng</option>
-              <option value="in">Thuộc danh sách</option>
-              <option value="contains">Chứa</option>
-              <option value="is_empty">Chưa có thông tin</option>
-            </Select>
-            {filter.op !== "is_empty" && <Input key={JSON.stringify(filter.value)}
-              aria-label={`Giá trị điều kiện ${index + 1}`}
-              defaultValue={typeof filter.value === "object" && filter.value !== null
-                ? JSON.stringify(filter.value) : String(filter.value ?? "")}
-              placeholder={filter.op === "between" ? "[từ, đến]" : filter.op === "in" ? '["giá trị"]' : undefined}
-              onBlur={event => {
-                const raw = event.target.value.trim();
-                try {
-                  let value: HardFilter["value"] = raw || null;
-                  if (raw && (filter.op === "between" || filter.op === "in")) {
-                    value = JSON.parse(raw);
-                    if (!Array.isArray(value) || !value.length || (filter.op === "between" && value.length !== 2)) {
-                      throw new Error("Nhập các giá trị trong ngoặc vuông. Khoảng cần hai giá trị.");
-                    }
-                  } else if (raw && field && ["money", "number", "range"].includes(field.type)) {
-                    value = parseFieldValue({ ...field, type: "number" }, raw);
-                  }
-                  update({ value });
-                } catch (error) {
-                  update({ value: null });
-                  setErrorMsg(String(error));
-                }
-              }} />}
-            <Select aria-label={`Khi thiếu thông tin ${index + 1}`} value={filter.when_missing}
-              onChange={event => update({ when_missing: event.target.value as HardFilter["when_missing"] })}>
-              <option value="pass">Thiếu thông tin: giữ lại</option>
-              <option value="fail">Thiếu thông tin: loại</option>
-            </Select>
-            <Button size="sm" onClick={() => setHardFilters(items => items.filter((_, row) => row !== index))}>Bỏ</Button>
-          </div>;
-        })}
-        <Button size="sm" onClick={() => setHardFilters(items =>
-          [...items,{ field: fields[0]!.key, op: "eq", value: null, when_missing: "fail" }])}>+ Điều kiện bắt buộc</Button>
-        <ConditionEditor condition={condition} fields={fields} onChange={setCondition} onError={message => setErrorMsg(message)} />
+        <section className="radar-filter-section" aria-label="Điều kiện lọc">
+          <h4>Điều kiện lọc</h4>
+          {hardFilters.map((filter, index) => {
+            const field = fields.find(candidate => candidate.key === filter.field);
+            const ops = opsForField(field?.type, filter.op);
+            const update = (patch: Partial<HardFilter>) => setHardFilters(items =>
+              items.map((item, row) => row === index ? { ...item, ...patch } : item));
+            return (
+              <div className="hard-filter-row" key={index}>
+                <Select aria-label={`Trường điều kiện ${index + 1}`} value={filter.field}
+                  onChange={event => {
+                    const nextField = fields.find(candidate => candidate.key === event.target.value);
+                    const nextOps = opsForField(nextField?.type);
+                    update({
+                      field: event.target.value,
+                      op: nextOps.includes(filter.op) ? filter.op : nextOps[0]!,
+                      value: null,
+                    });
+                  }}>
+                  {!field && <option value={filter.field}>{`(trường đã xóa: ${filter.field})`}</option>}
+                  {fields.map(candidate => <option key={candidate.key} value={candidate.key}>{candidate.label}</option>)}
+                </Select>
+                <Select aria-label={`So sánh ${index + 1}`} value={filter.op}
+                  onChange={event => {
+                    const nextOp = event.target.value as FilterOperator;
+                    update({ op: nextOp, value: nextOp === "is_empty" ? true : null });
+                  }}>
+                  {ops.map(op => <option key={op} value={op}>{OP_LABELS[op]}</option>)}
+                </Select>
+                <ValueInput
+                  label={`Điều kiện ${index + 1}`}
+                  filter={filter}
+                  field={field}
+                  onValue={value => update({ value })}
+                  onError={message => setErrorMsg(message)}
+                />
+                <Select aria-label={`Khi thiếu thông tin ${index + 1}`} value={filter.when_missing}
+                  onChange={event => update({ when_missing: event.target.value as HardFilter["when_missing"] })}>
+                  <option value="pass">Thiếu thông tin: giữ lại</option>
+                  <option value="fail">Thiếu thông tin: loại</option>
+                </Select>
+                <Button size="sm" onClick={() => setHardFilters(items => items.filter((_, row) => row !== index))}>Bỏ</Button>
+              </div>
+            );
+          })}
+          <Button size="sm" onClick={() => setHardFilters(items =>
+            [...items, { field: fields[0]!.key, op: opsForField(fields[0]?.type)[0] ?? "eq", value: null, when_missing: "fail" }])}>
+            + Điều kiện bắt buộc
+          </Button>
+          <details
+            className="radar-condition-disclosure"
+            open={conditionOpen}
+            onToggle={event => setConditionOpen(event.currentTarget.open)}
+          >
+            <summary>Điều kiện nâng cao (nhóm HOẶC / ngoại lệ)</summary>
+            <ConditionEditor condition={condition} fields={fields} onChange={setCondition} onError={message => setErrorMsg(message)} />
+          </details>
+        </section>
       </div>}
       <div className="radar-field-disclosure">
         <Button aria-expanded={showFields} onClick={() => setShowFields(value => !value)}>

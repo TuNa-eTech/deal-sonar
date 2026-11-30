@@ -122,6 +122,16 @@ export interface Radar {
   updated_at: number;
   // Operational summary fields for Radar list & Inbox
   leads_24h?: number;
+  /** Weekly review, last 7 days. */
+  leads_7d?: number;
+  /** Leads that got a "correct / wrong" answer from the user. */
+  feedback_7d?: number;
+  /** Of `feedback_7d`, how many were reported wrong. */
+  wrong_7d?: number;
+  /** `wrong_7d / feedback_7d`; absent while there is no feedback. */
+  wrong_rate_7d?: number;
+  /** Most common wrong reason; `wrong_fields` means the extracted fields were wrong. */
+  top_wrong_reason?: FeedbackLabel;
   false_positive_rate?: number;
   evaluated_posts_total?: number;
   rule_handled_pct?: number;
@@ -189,6 +199,16 @@ export interface Source {
   stored_post_count: number;
   last_error: string | null;
   created_at: number;
+  /** Weekly review. Absent from an older backend. */
+  posts_7d?: number;
+  /** Leads in the last 7 days from posts of this group, including duplicates merged into them,
+   *  without the ones the user rejected (irrelevant, peer, duplicate, spam). */
+  leads_7d?: number;
+  /** When the newest lead from this group was created. */
+  last_lead_at?: number | null;
+  /** Capture time of the oldest stored post: how long the app has been reading this group.
+   *  Approximates "followed since"; there is no follow date. */
+  first_post_at?: number | null;
 }
 
 export interface MoneyValue {
@@ -433,6 +453,22 @@ export interface ExtensionCompat {
   action: string;
 }
 
+/** Why DealSonar stopped scanning for a while: the app was closed, or the computer slept. */
+export type AbsenceKind = "app_closed" | "sleep";
+
+/** A missed stretch inside active hours (Unix ms) and the progress of the catch-up scan after it. */
+export interface AbsenceNotice {
+  id: string;
+  kind: AbsenceKind;
+  from: number;
+  to: number;
+  /** Milliseconds of the stretch that fell inside active hours. */
+  active_ms: number;
+  catchup: "scanning" | "done";
+  groups_scanned: number;
+  groups_total: number;
+}
+
 export interface HealthStatus {
   automatic_scanning?: boolean | null;
   next_crawl_at?: number | null;
@@ -457,6 +493,8 @@ export interface HealthStatus {
   outbox_pending: number;
   outbox_failed: number;
   flood_radars: Array<{ radar_id: string; radar_name: string; leads_last_hour: number }>;
+  /** Latest missed stretch until the user closes it; absent when nothing was missed. */
+  absence?: AbsenceNotice | null;
   checked_at: number;
 }
 
@@ -675,6 +713,9 @@ export interface Settings {
   crawl_policy: CrawlPolicySettings;
   unmatched_retention_days: number;
   debug_keep_ai_io: boolean;
+  daily_summary_enabled: boolean;
+  /** `HH:MM`, local time. */
+  daily_summary_time: string;
 }
 
 export type PlanTier = "personal" | "pro";
@@ -799,6 +840,12 @@ export interface SuggestFieldsResult {
   assumptions?: string[];
   /** The brief did not say which side to follow; `want_intent` stays "any". */
   side_ambiguous?: boolean;
+  /** Inferred user profession when not specified explicitly. */
+  suggested_user_profession?: string | null;
+  /** Inferred lead lifetime in hours (1..=720). */
+  suggested_lead_ttl_hours?: number | null;
+  /** Inferred notification mode ("instant" | "digest"). */
+  suggested_notify_mode?: "instant" | "digest" | null;
   prefilter_hint: {
     any: string[];
     none: string[];

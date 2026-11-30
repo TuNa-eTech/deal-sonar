@@ -216,6 +216,15 @@ impl CoreServiceBuilder {
         rt.restore_outbox_tracker()?;
         super::journey::record_install(&rt.store, started_at_ms)?;
 
+        // A stale "still alive" mark means DealSonar was not running; remember what was missed.
+        if let Err(err) = crate::workers::check_for_absence(
+            &rt,
+            crate::dto::AbsenceKind::AppClosed,
+            started_at_ms,
+        ) {
+            tracing::warn!(error = %err, "startup absence check failed");
+        }
+
         // Enforce license limits on startup (e.g. if a Pro license expired while app was closed)
         let boot_license = rt.current_license_status(started_at_ms)?;
         let _ = enforce_plan_limits_on_store(&rt.store, &boot_license.limits, started_at_ms)?;
@@ -236,7 +245,22 @@ impl CoreServiceBuilder {
             let actual_ep = ep.clone();
             let agent_token = if self.agent_tools {
                 match issue_agent_token(&rt.config.data_dir) {
-                    Ok(token) => Some(token),
+                    Ok(token) => {
+                        if let Some(host) = &rt.config.native_host_binary_path {
+                            match install_agent_cli(&rt.config.data_dir, host, &actual_ep) {
+                                Ok(paths) => tracing::info!(
+                                    command = %paths.command.display(),
+                                    skill = %paths.skill.display(),
+                                    "Radar agent command ready"
+                                ),
+                                Err(error) => tracing::warn!(
+                                    %error,
+                                    "Could not write the Radar agent command"
+                                ),
+                            }
+                        }
+                        Some(token)
+                    }
                     Err(error) => {
                         tracing::warn!(%error, "Could not enable local Radar agent tools");
                         None

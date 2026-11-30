@@ -30,6 +30,21 @@
 .settings-workspace :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .radar-name-button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 .radars-workspace .btn, .sources-workspace .btn, .health-workspace .btn, .settings-workspace .btn { white-space: nowrap; }
+.source-idle { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-2xs); }
+.radar-week { font-size: 12px; color: var(--text-secondary); margin-top: var(--space-3xs); }
+.radar-fix-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  white-space: normal;
+}
 .radar-inspector {
   display: grid;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);

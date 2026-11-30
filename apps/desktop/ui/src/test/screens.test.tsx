@@ -60,14 +60,14 @@ describe("All 7 Main Screens Coverage (Radar, Nguồn, Danh bạ, Sức khoẻ, 
     await user.click(screen.getByRole("button", { name: /^Radar/i }));
     await screen.findByRole("heading", { name: "Quản lý Radar" });
     expect(
-      await screen.findByText(/Bộ luật đang tự xử lý 82% số bài, AI xử lý 18%/i)
+      await screen.findByText(/Quy tắc tự động xử lý 82% số bài, AI xử lý 18%/i)
     ).toBeInTheDocument();
 
     const rejectKwInput = screen.getByLabelText(/Từ khoá loại ngay/i);
     await user.type(rejectKwInput, ", chinh chu gia ao");
     await user.click(screen.getByRole("button", { name: /Lưu chỉnh sửa từ khoá/i }));
     await waitFor(() => {
-      expect(screen.getByText(/origin: "user"/i)).toBeInTheDocument();
+      expect(screen.getByText(/Đã lưu quy tắc lọc/i)).toBeInTheDocument();
     });
 
     // 3. Nguồn Screen: Crawl Now & Raw Post FTS Search
@@ -76,8 +76,8 @@ describe("All 7 Main Screens Coverage (Radar, Nguồn, Danh bạ, Sức khoẻ, 
     await user.click(screen.getAllByRole("button", { name: "Quét ngay" })[0]!);
     expect(await screen.findByText(/Quét hoàn tất · 4 bài mới/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /Tìm bài viết thô trong kho/i }));
-    const ftsDialog = await screen.findByRole("dialog", { name: /Tìm kiếm bài thô trong kho/i });
+    await user.click(screen.getByRole("button", { name: /Tìm trong tất cả bài đã đọc/i }));
+    const ftsDialog = await screen.findByRole("dialog", { name: /Tìm trong tất cả bài đã đọc/i });
     expect((await within(ftsDialog).findAllByText(/Nguyễn Minh Tuấn/i)).length).toBeGreaterThan(0);
     await user.click(within(ftsDialog).getByRole("button", { name: /Đóng/i }));
 

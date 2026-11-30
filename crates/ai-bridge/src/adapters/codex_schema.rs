@@ -223,7 +223,8 @@ mod tests {
                 "fields": [{"key": "budget", "label": "Ngân sách", "type": "number", "description": "Ngân sách", "required": false, "options": null}],
                 "hard_filters": [{"field": "budget", "op": "eq", "value": value.to_string(), "when_missing": null}],
                 "clarifying_questions": null, "prefilter_hint": {"any": null, "none": null},
-                "side_ambiguous": null, "exclude_peers": null, "assumptions": null
+                "side_ambiguous": null, "exclude_peers": null, "assumptions": null,
+                "suggested_user_profession": null, "suggested_lead_ttl_hours": null, "suggested_notify_mode": null
             });
             validate_json_schema(&strict_output_schema(&schema), &wire).unwrap();
             let output = decode_strict_output(&schema, wire).unwrap();
@@ -233,8 +234,56 @@ mod tests {
             assert!(output.get("clarifying_questions").is_none());
             assert!(output.get("side_ambiguous").is_none());
             assert!(output.get("exclude_peers").is_none());
+            assert!(output.get("suggested_user_profession").is_none());
+            assert!(output.get("suggested_lead_ttl_hours").is_none());
+            assert!(output.get("suggested_notify_mode").is_none());
             assert!(output["hard_filters"][0].get("when_missing").is_none());
         }
+    }
+
+    #[test]
+    fn suggest_fields_preserves_optional_goal_inference_fields_in_strict_mode() {
+        let schema = suggest_fields_schema();
+        let wire = json!({
+            "suggested_name": "Khách sửa điện lạnh",
+            "want_intent": "demand",
+            "fields": [{"key": "location", "label": "Khu vực", "type": "location", "description": "Khu vực", "required": false, "options": null}],
+            "hard_filters": null,
+            "clarifying_questions": null,
+            "prefilter_hint": null,
+            "side_ambiguous": false,
+            "exclude_peers": true,
+            "assumptions": null,
+            "suggested_user_profession": "thợ sửa điện lạnh",
+            "suggested_lead_ttl_hours": 24,
+            "suggested_notify_mode": "instant"
+        });
+        validate_json_schema(&strict_output_schema(&schema), &wire).unwrap();
+        let output = decode_strict_output(&schema, wire).unwrap();
+        validate_json_schema(&schema, &output).unwrap();
+        let parsed = validate_suggest_fields_output(&output).unwrap();
+        assert_eq!(
+            parsed.suggested_user_profession.as_deref(),
+            Some("thợ sửa điện lạnh")
+        );
+        assert_eq!(parsed.suggested_lead_ttl_hours, Some(24));
+        assert_eq!(parsed.suggested_notify_mode.as_deref(), Some("instant"));
+
+        let bad_mode = json!({
+            "suggested_name": "Bad mode",
+            "want_intent": "demand",
+            "fields": [{"key": "location", "label": "Khu vực", "type": "location", "description": "Khu vực", "required": false, "options": null}],
+            "hard_filters": null,
+            "clarifying_questions": null,
+            "prefilter_hint": null,
+            "side_ambiguous": null,
+            "exclude_peers": null,
+            "assumptions": null,
+            "suggested_user_profession": null,
+            "suggested_lead_ttl_hours": null,
+            "suggested_notify_mode": "weekly"
+        });
+        assert!(validate_json_schema(&strict_output_schema(&schema), &bad_mode).is_err());
     }
 
     #[test]

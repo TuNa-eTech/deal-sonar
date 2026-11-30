@@ -164,6 +164,34 @@ describe("Protocol v2 wire contract", () => {
       payload: { accepted: 1, duplicates: 0 },
     });
     expect(ackRes.ok).toBe(true);
+
+    const setAutomaticRes = parseDesktopEnvelope({
+      v: 2,
+      id: "01AUTO",
+      type: "crawl.set_automatic",
+      ts: 1794384905050,
+      reply_to: null,
+      payload: { enabled: true },
+    });
+    expect(setAutomaticRes.ok).toBe(true);
+    if (setAutomaticRes.ok && setAutomaticRes.envelope.type === "crawl.set_automatic") {
+      expect(setAutomaticRes.envelope.payload.enabled).toBe(true);
+    }
+
+    const badSetAutomatic = parseDesktopEnvelope({
+      v: 2,
+      id: "01BADAUTO",
+      type: "crawl.set_automatic",
+      ts: 1794384905060,
+      reply_to: null,
+      payload: { enabled: "yes" },
+    });
+    expect(badSetAutomatic).toEqual({
+      ok: false,
+      code: "invalid_payload",
+      message: expect.stringContaining("enabled"),
+      id: "01BADAUTO",
+    });
   });
 
   it("classifies protocol_mismatch, unknown_type, and invalid_payload while preserving incoming id", () => {

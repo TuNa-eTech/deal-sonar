@@ -3,6 +3,7 @@
 //! 2. Outbound `outbox` delivery worker (`TelegramClient` + `WebhookClient` with retries, rate limits, 2h expiry, and `AuthRevoked` handling).
 //! 3. Long-polling Telegram `getUpdates` bot worker (`/start`, `fb:<lead_id>:<label>`, `/pause`, `/resume`, `/status`).
 //! 4. Health monitor (`health:changed` + 30m incident alerts), 5m `CrawlPlan` scheduler, and daily license/audit/retention maintenance.
+//! 5. End-of-day Telegram summary (`daily_summary`), one message per local day.
 
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
@@ -25,7 +26,9 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use crate::dto::{CoreEvent, FacebookSessionState, FeedbackLabel, JobFailedEvent, QuietHours};
+use crate::dto::{
+    CoreEvent, FacebookSessionState, FeedbackLabel, JobFailedEvent, LeadStatus, QuietHours,
+};
 use crate::error::{CoreError, CoreResult};
 use crate::license::enforce_plan_limits_on_store;
 use crate::pipeline::{load_lead_dto, run_evaluate_batch_for_version, schedule_evaluate_batch_job};
@@ -34,17 +37,21 @@ use crate::preview_rules::{
 };
 use crate::state::{start_of_local_day_ms, CoreRuntime};
 
+mod absence;
+mod daily_summary;
 mod health;
 mod jobs;
 mod outbox;
 mod telegram_poller;
 
+pub use absence::*;
+pub use daily_summary::*;
 pub use health::*;
 pub use jobs::*;
 pub use outbox::*;
 pub use telegram_poller::*;
 
-/// Spawn all four background loops and return their `JoinHandle`s for graceful `shutdown()`.
+/// Spawn all background loops and return their `JoinHandle`s for graceful `shutdown()`.
 pub fn spawn_all_workers(
     rt: &Arc<CoreRuntime>,
     shutdown_rx: &watch::Receiver<bool>,
@@ -54,5 +61,6 @@ pub fn spawn_all_workers(
         spawn_outbox_worker(Arc::clone(rt), shutdown_rx.clone()),
         spawn_telegram_poller_worker(Arc::clone(rt), shutdown_rx.clone()),
         spawn_health_and_maintenance_worker(Arc::clone(rt), shutdown_rx.clone()),
+        spawn_daily_summary_worker(Arc::clone(rt), shutdown_rx.clone()),
     ]
 }

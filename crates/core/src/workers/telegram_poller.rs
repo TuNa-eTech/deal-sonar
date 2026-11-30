@@ -183,6 +183,28 @@ pub(super) async fn handle_telegram_incoming_event(
             }
         }
 
+        TelegramIncomingEvent::LeadContacted {
+            chat_id: _,
+            lead_id,
+        } => {
+            // Same store transition + `lead:updated` event as the desktop CRM status change
+            // (`CoreService::lead_set_status`), so the desktop UI refreshes. Only early statuses
+            // move forward; a stale button must never pull a lead back from a later stage.
+            let Some(detail) = rt.store.lead_get(&lead_id)? else {
+                return Ok(());
+            };
+            if matches!(
+                LeadStatus::from_db(&detail.lead.status),
+                LeadStatus::New | LeadStatus::Viewed | LeadStatus::Ignored
+            ) {
+                rt.store
+                    .lead_set_status(&lead_id, LeadStatus::Contacted.as_str(), now)?;
+                if let Some(updated_lead) = load_lead_dto(rt, &lead_id)? {
+                    rt.emit(CoreEvent::LeadUpdated(updated_lead));
+                }
+            }
+        }
+
         TelegramIncomingEvent::PauseCommand { chat_id } => {
             rt.store
                 .set_setting("telegram.notifications_paused", &true)?;

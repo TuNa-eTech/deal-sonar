@@ -3,17 +3,18 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use dealsonar_notify::{
-    build_feedback_callback_data, escape_html, evaluate_notify_policy, export_csv, export_xlsx,
-    format_digest_html, format_domestic_phone, format_lead_alert, format_system_alert_html,
-    format_vietnamese_money, sanitize_spreadsheet_cell, sign_webhook_body, telegram_channel_key,
-    validate_webhook_url, verify_webhook_signature, webhook_channel_key, ChatRateLimiter,
+    build_acknowledged_keyboard, build_feedback_callback_data, build_wrong_reasons_keyboard,
+    escape_html, evaluate_notify_policy, export_csv, export_xlsx, format_digest_html,
+    format_domestic_phone, format_lead_alert, format_system_alert_html, format_vietnamese_money,
+    sanitize_spreadsheet_cell, sign_webhook_body, telegram_channel_key, validate_webhook_url,
+    validate_zalo_url, verify_webhook_signature, webhook_channel_key, ChatRateLimiter,
     DigestLeadItem, ExportLeadRow, ExportOptions, ExtractedField, FieldDef, FieldSource, FieldType,
-    InMemorySecretStore, KeyringSecretStore, LeadAlertInput, NotifyDecision, NotifyError,
-    NotifyPolicyCheck, NotifySkipReason, PollUpdatesOptions, QuietHours, SecretStore, SecretString,
-    SystemIncidentKind, TelegramClient, TelegramClientConfig, TelegramDeliveryOutcome,
-    TelegramIncomingEvent, WebhookClient, WebhookDeliveryOutcome, WebhookLeadCreatedPayload,
-    MAX_OUTBOX_QUEUE_AGE_MS, MAX_TELEGRAM_HTML_LEN, TELEGRAM_BOT_TOKEN_KEY, UTF8_BOM,
-    WEBHOOK_SIGNATURE_HEADER,
+    InMemorySecretStore, InlineKeyboardButton, KeyringSecretStore, LeadAlertInput, NotifyDecision,
+    NotifyError, NotifyPolicyCheck, NotifySkipReason, PollUpdatesOptions, QuietHours, SecretStore,
+    SecretString, SystemIncidentKind, TelegramClient, TelegramClientConfig,
+    TelegramDeliveryOutcome, TelegramIncomingEvent, WebhookClient, WebhookDeliveryOutcome,
+    WebhookLeadCreatedPayload, MAX_OUTBOX_QUEUE_AGE_MS, MAX_TELEGRAM_HTML_LEN,
+    TELEGRAM_BOT_TOKEN_KEY, UTF8_BOM, WEBHOOK_SIGNATURE_HEADER,
 };
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -416,6 +417,7 @@ fn lead_alert_exact_layout_and_xss_html_escaping() {
         now_ms,
         other_group_count: 2,
         permalink: permalink.to_string(),
+        contact_phones: vec![],
     })
     .expect("format lead alert");
 
@@ -428,7 +430,12 @@ fn lead_alert_exact_layout_and_xss_html_escaping() {
     assert!(alert.html.contains("• Giá: 12–15 triệu/tháng"));
     assert!(alert.html.contains("• Khu vực: Cầu Giấy, Hà Nội"));
     assert!(alert.html.contains("• Phòng ngủ: 2"));
-    assert!(alert.html.contains("• SĐT: 0912 345 678"));
+    // Phone is promoted to the `📞` line right after the summary and not repeated as a bullet.
+    assert!(!alert.html.contains("• SĐT"));
+    assert_eq!(alert.html.matches("0912 345 678").count(), 1);
+    assert!(alert
+        .html
+        .contains("ở ngay &lt;img src=x onerror=alert(1)&gt;\n\n📞 0912 345 678\n\n• Giá"));
     assert!(alert.html.contains("• Diện tích: 50–70 m2"));
     assert!(alert.html.contains("• Chính chủ: Có"));
     assert!(alert.html.contains("• Tiện ích: điều hoà, máy giặt"));
@@ -441,22 +448,34 @@ fn lead_alert_exact_layout_and_xss_html_escaping() {
     assert!(!alert.html.contains("<img"));
 
     // Verify inline keyboard & < 64 byte callback_data invariant
-    assert_eq!(alert.reply_markup.inline_keyboard.len(), 1);
-    let row = &alert.reply_markup.inline_keyboard[0];
-    assert_eq!(row.len(), 3);
-    assert_eq!(row[0].text, "Mở bài viết");
-    assert_eq!(row[0].url.as_deref(), Some(permalink));
-    assert_eq!(row[1].text, "✅ Đúng");
+    assert_eq!(alert.reply_markup.inline_keyboard.len(), 2);
+    let url_row = &alert.reply_markup.inline_keyboard[0];
+    assert_eq!(url_row.len(), 2);
+    assert_eq!(url_row[0].text, "Mở bài viết");
+    assert_eq!(url_row[0].url.as_deref(), Some(permalink));
+    assert_eq!(url_row[1].text, "💬 Zalo");
     assert_eq!(
-        row[1].callback_data.as_deref(),
+        url_row[1].url.as_deref(),
+        Some("https://zalo.me/0912345678")
+    );
+    let row = &alert.reply_markup.inline_keyboard[1];
+    assert_eq!(row.len(), 3);
+    assert_eq!(row[0].text, "✅ Đúng");
+    assert_eq!(
+        row[0].callback_data.as_deref(),
         Some("fb:01JCF3ABCDEFGHJKMNPQRSTVWX:correct")
     );
-    assert_eq!(row[2].text, "❌ Sai");
+    assert_eq!(row[1].text, "❌ Sai");
     assert_eq!(
-        row[2].callback_data.as_deref(),
+        row[1].callback_data.as_deref(),
         Some("fb:01JCF3ABCDEFGHJKMNPQRSTVWX:wrong")
     );
-    for btn in row {
+    assert_eq!(row[2].text, "📞 Đã liên hệ");
+    assert_eq!(
+        row[2].callback_data.as_deref(),
+        Some("fb:01JCF3ABCDEFGHJKMNPQRSTVWX:contacted")
+    );
+    for btn in alert.reply_markup.inline_keyboard.iter().flatten() {
         if let Some(cb) = &btn.callback_data {
             assert!(cb.len() < 64, "callback_data exceeded <64 bytes: {cb}");
         }
@@ -503,12 +522,18 @@ fn smart_4096_truncation_keeps_valid_html_and_intact_permalink() {
         now_ms: 1_794_384_300_000,
         other_group_count: 0,
         permalink: permalink.to_string(),
+        contact_phones: vec!["+84912345678".to_string()],
     })
     .expect("truncate cleanly");
 
     assert!(alert.html.chars().count() <= MAX_TELEGRAM_HTML_LEN);
     assert!(alert.html.encode_utf16().count() <= MAX_TELEGRAM_HTML_LEN);
     assert!(alert.html.contains("vừa thấy"));
+    assert!(alert.html.contains("📞 0912 345 678"));
+    assert_eq!(
+        alert.reply_markup.inline_keyboard[0][1].url.as_deref(),
+        Some("https://zalo.me/0912345678")
+    );
     assert!(!alert.html.contains("Cũng xuất hiện ở"));
 
     // Permalink MUST NEVER be truncated!
@@ -556,6 +581,7 @@ fn rejects_oversized_callback_data_and_non_https_permalink() {
         now_ms: 0,
         other_group_count: 0,
         permalink: "http://www.facebook.com/groups/1/posts/2".to_string(),
+        contact_phones: vec![],
     });
     assert!(matches!(res, Err(NotifyError::InvalidPermalink(_))));
 }
@@ -608,6 +634,15 @@ fn digest_system_alerts_rate_limiter_and_notify_policy() {
         format_system_alert_html(&SystemIncidentKind::ExtractorBroken, true)
             .contains("Đã khôi phục")
     );
+    let absence_msg = format_system_alert_html(
+        &SystemIncidentKind::AbsenceCatchup {
+            summary: "Máy đã tắt hoặc ngủ từ 22:10 đến 07:05. Đã quét bù 14/18 group <ok>"
+                .to_string(),
+        },
+        false,
+    );
+    assert!(absence_msg.starts_with("⚠️ <b>Cảnh báo hệ thống</b>"));
+    assert!(absence_msg.contains("Đã quét bù 14/18 group &lt;ok&gt;"));
 
     // Rate limiter: 1 msg/sec per chat + 20 msg/min for group chat_id < 0
     let limiter = ChatRateLimiter::new();
@@ -891,6 +926,7 @@ async fn telegram_mock_server_send_429_auth_revoked_and_get_updates_flow() {
         now_ms: 1_700_000_000_000,
         other_group_count: 0,
         permalink: "https://www.facebook.com/groups/1/posts/2".to_string(),
+        contact_phones: vec![],
     })
     .unwrap();
 
@@ -1521,4 +1557,340 @@ fn shared_field_type_and_extracted_field_serde_contract_and_xlsx_xml_inspection(
     assert!(!sheet_xml.contains("<f>"));
     // Exactly 1 hyperlink (for row 1's valid https://www.facebook.com/... URL; row 2's http://evil.com has none!)
     assert_eq!(sheet_xml.matches("<hyperlink ").count(), 1);
+}
+
+// ===========================================================================
+// 5. Actionable lead alert: phone line, Zalo button, "Đã liên hệ" callback
+// ===========================================================================
+
+fn phone_alert_input(contact_phones: &[&str]) -> LeadAlertInput {
+    LeadAlertInput {
+        lead_id: "01JCF3ABCDEFGHJKMNPQRSTVWX".to_string(),
+        radar_name: "Radar".to_string(),
+        summary: "Cần mua máy cũ".to_string(),
+        field_defs: vec![],
+        extracted_fields: HashMap::new(),
+        group_name: "Group".to_string(),
+        author_name: None,
+        post_created_at_ms: None,
+        now_ms: 0,
+        other_group_count: 0,
+        permalink: "https://www.facebook.com/groups/1/posts/2".to_string(),
+        contact_phones: contact_phones.iter().map(|p| p.to_string()).collect(),
+    }
+}
+
+fn url_buttons(alert: &dealsonar_notify::FormattedLeadAlert) -> Vec<(String, String)> {
+    alert.reply_markup.inline_keyboard[0]
+        .iter()
+        .map(|b| (b.text.clone(), b.url.clone().expect("url button")))
+        .collect()
+}
+
+#[test]
+fn alert_with_phone_shows_call_line_and_zalo_button() {
+    let alert = format_lead_alert(&phone_alert_input(&["+84912345678"])).unwrap();
+    assert!(alert
+        .html
+        .contains("Cần mua máy cũ\n\n📞 0912 345 678\n\n👥"));
+    assert_eq!(
+        url_buttons(&alert),
+        vec![
+            (
+                "Mở bài viết".to_string(),
+                "https://www.facebook.com/groups/1/posts/2".to_string()
+            ),
+            (
+                "💬 Zalo".to_string(),
+                "https://zalo.me/0912345678".to_string()
+            ),
+        ]
+    );
+    let action_row = &alert.reply_markup.inline_keyboard[1];
+    assert_eq!(
+        action_row
+            .iter()
+            .map(|b| b.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["✅ Đúng", "❌ Sai", "📞 Đã liên hệ"]
+    );
+}
+
+#[test]
+fn alert_without_phone_has_no_call_line_or_zalo_button() {
+    let alert = format_lead_alert(&phone_alert_input(&[])).unwrap();
+    assert!(!alert.html.contains('📞'));
+    assert_eq!(url_buttons(&alert).len(), 1);
+    assert_eq!(url_buttons(&alert)[0].0, "Mở bài viết");
+    assert!(!format!("{:?}", alert.reply_markup).contains("zalo.me"));
+}
+
+#[test]
+fn alert_with_foreign_or_landline_phone_has_no_zalo_button() {
+    let foreign = format_lead_alert(&phone_alert_input(&["+14155550123"])).unwrap();
+    assert!(foreign.html.contains("📞 +14155550123"));
+    assert_eq!(url_buttons(&foreign).len(), 1);
+
+    let landline = format_lead_alert(&phone_alert_input(&["+842438123456"])).unwrap();
+    assert!(landline.html.contains("📞 024 3812 3456"));
+    assert_eq!(url_buttons(&landline).len(), 1);
+}
+
+#[test]
+fn alert_shows_at_most_two_phones_mobile_first_and_dedupes_field_phone() {
+    let mut input = phone_alert_input(&[
+        "+842438123456",
+        "+84912345678",
+        "0987654321",
+        "+84 912 345 678",
+    ]);
+    input.field_defs = vec![FieldDef {
+        key: "phone".to_string(),
+        label: "SĐT".to_string(),
+        r#type: FieldType::Phone,
+        description: String::new(),
+        required: false,
+        options: None,
+        show_in_alert: true,
+        order: 1,
+    }];
+    input.extracted_fields.insert(
+        "phone".to_string(),
+        ExtractedField {
+            value: json!("0912345678"),
+            raw: "0912345678".to_string(),
+            confidence: 1.0,
+            source: FieldSource::Rule,
+        },
+    );
+    let alert = format_lead_alert(&input).unwrap();
+    assert!(alert.html.contains("📞 0912 345 678 · 0987 654 321\n"));
+    assert!(!alert.html.contains("024 3812 3456"));
+    assert!(!alert.html.contains("• SĐT"));
+    assert_eq!(alert.html.matches("0912 345 678").count(), 1);
+    assert_eq!(url_buttons(&alert)[1].1, "https://zalo.me/0912345678");
+}
+
+#[test]
+fn phone_field_not_shown_on_call_line_stays_in_field_list() {
+    let mut input = phone_alert_input(&["0911111111", "0922222222"]);
+    input.field_defs = vec![FieldDef {
+        key: "phone".to_string(),
+        label: "SĐT".to_string(),
+        r#type: FieldType::Phone,
+        description: String::new(),
+        required: false,
+        options: None,
+        show_in_alert: true,
+        order: 1,
+    }];
+    input.extracted_fields.insert(
+        "phone".to_string(),
+        ExtractedField {
+            value: json!("0933333333"),
+            raw: "0933333333".to_string(),
+            confidence: 1.0,
+            source: FieldSource::Rule,
+        },
+    );
+    let alert = format_lead_alert(&input).unwrap();
+    assert!(alert.html.contains("📞 0933 333 333 · 0911 111 111"));
+    assert!(!alert.html.contains("0922 222 222"));
+}
+
+#[test]
+fn longest_contacted_callback_stays_under_64_bytes() {
+    // 49-byte id: `fb:<id>:irrelevant` (the longest action) is exactly 63 bytes.
+    let lead_id = "L".repeat(49);
+    let mut input = phone_alert_input(&["0912345678"]);
+    input.lead_id = lead_id.clone();
+    let alert = format_lead_alert(&input).unwrap();
+    let contacted = alert.reply_markup.inline_keyboard[1][2]
+        .callback_data
+        .clone()
+        .unwrap();
+    assert_eq!(contacted, format!("fb:{lead_id}:contacted"));
+    assert!(contacted.len() < 64);
+    assert_eq!(
+        build_feedback_callback_data(&lead_id, "irrelevant")
+            .unwrap()
+            .len(),
+        63
+    );
+
+    // One byte longer breaks the follow-up reason callback, so the alert must be refused.
+    input.lead_id = "L".repeat(50);
+    assert!(matches!(
+        format_lead_alert(&input),
+        Err(NotifyError::InvalidCallbackData { .. })
+    ));
+}
+
+#[test]
+fn zalo_button_only_accepts_zalo_me_with_digit_path() {
+    let ok = InlineKeyboardButton::zalo("💬 Zalo", "0912345678").unwrap();
+    assert_eq!(ok.url.as_deref(), Some("https://zalo.me/0912345678"));
+
+    for bad in [
+        "0912/../x",
+        "09123?x=1",
+        "09123#a",
+        "abc",
+        "",
+        "09 12",
+        "evil.com/0912",
+    ] {
+        assert!(
+            InlineKeyboardButton::zalo("z", bad).is_err(),
+            "accepted {bad:?}"
+        );
+    }
+    assert!(validate_zalo_url("https://zalo.me/0912345678").is_ok());
+    for bad in [
+        "http://zalo.me/0912345678",
+        "https://zalo.me.evil.com/0912345678",
+        "https://evil.com/0912345678",
+        "https://www.facebook.com/0912345678",
+        "https://user@zalo.me/0912345678",
+        "https://zalo.me:8443/0912345678",
+        "https://zalo.me/0912345678?x=1",
+        "https://zalo.me/0912345678/extra",
+        "https://zalo.me/",
+    ] {
+        assert!(validate_zalo_url(bad).is_err(), "accepted {bad}");
+    }
+    // Facebook link validation is untouched: still host-agnostic https.
+    assert!(dealsonar_notify::validate_https_permalink("https://zalo.me/anything").is_ok());
+}
+
+#[test]
+fn reason_and_acknowledged_keyboards_keep_both_url_buttons() {
+    let open =
+        InlineKeyboardButton::url("Mở bài viết", "https://www.facebook.com/groups/1/posts/2")
+            .unwrap();
+    let zalo = InlineKeyboardButton::zalo("💬 Zalo", "0912345678").unwrap();
+    let urls = vec![open, zalo];
+
+    let reasons = build_wrong_reasons_keyboard("lead1", urls.clone()).unwrap();
+    assert_eq!(reasons.inline_keyboard[0], urls);
+    assert_eq!(reasons.inline_keyboard.len(), 3);
+
+    let ack = build_acknowledged_keyboard("📞 Đã liên hệ", urls.clone()).unwrap();
+    assert_eq!(ack.inline_keyboard[0], urls);
+    assert_eq!(ack.inline_keyboard[1].len(), 1);
+    assert_eq!(ack.inline_keyboard[1][0].text, "📞 Đã liên hệ");
+
+    let none = build_acknowledged_keyboard("✅ Đã ghi nhận", vec![]).unwrap();
+    assert_eq!(none.inline_keyboard.len(), 1);
+}
+
+#[tokio::test]
+async fn telegram_contacted_callback_emits_event_and_keeps_url_buttons() {
+    let token = "123:ABC-TOKEN";
+    let lead_id = "01JCF3ABCDEFGHJKMNPQRSTVWX";
+    let two_url_markup = json!({
+        "inline_keyboard": [
+            [
+                { "text": "Mở bài viết", "url": "https://www.facebook.com/groups/1/posts/9" },
+                { "text": "💬 Zalo", "url": "https://zalo.me/0912345678" }
+            ],
+            [
+                { "text": "✅ Đúng", "callback_data": format!("fb:{lead_id}:correct") },
+                { "text": "❌ Sai", "callback_data": format!("fb:{lead_id}:wrong") },
+                { "text": "📞 Đã liên hệ", "callback_data": format!("fb:{lead_id}:contacted") }
+            ]
+        ]
+    });
+
+    let (base_url, requests) = spawn_mock_http_server(move |req| {
+        if req.path.ends_with("/editMessageReplyMarkup")
+            || req.path.ends_with("/answerCallbackQuery")
+        {
+            return MockHttpResponse::json(200, json!({ "ok": true, "result": true }));
+        }
+        if req.path.ends_with("/getUpdates") {
+            return MockHttpResponse::json(
+                200,
+                json!({
+                    "ok": true,
+                    "result": [
+                        {
+                            "update_id": 300,
+                            "callback_query": {
+                                "id": "cb_wrong",
+                                "data": format!("fb:{lead_id}:wrong"),
+                                "message": {
+                                    "message_id": 600,
+                                    "chat": { "id": 777, "type": "private" },
+                                    "reply_markup": two_url_markup.clone()
+                                }
+                            }
+                        },
+                        {
+                            "update_id": 301,
+                            "callback_query": {
+                                "id": "cb_contacted",
+                                "data": format!("fb:{lead_id}:contacted"),
+                                "message": {
+                                    "message_id": 601,
+                                    "chat": { "id": 777, "type": "private" },
+                                    "reply_markup": two_url_markup.clone()
+                                }
+                            }
+                        }
+                    ]
+                }),
+            );
+        }
+        MockHttpResponse::json(404, json!({"ok": false}))
+    })
+    .await;
+
+    let client = TelegramClient::with_base_url(base_url).unwrap();
+    let mut registered = HashSet::new();
+    registered.insert(777_i64);
+    let batch = client
+        .poll_updates(
+            token,
+            &PollUpdatesOptions {
+                offset: None,
+                timeout_s: 1,
+                bot_username: None,
+                registered_chat_ids: registered,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        batch.events,
+        vec![TelegramIncomingEvent::LeadContacted {
+            chat_id: 777,
+            lead_id: lead_id.to_string(),
+        }]
+    );
+
+    let recorded = requests.lock().unwrap();
+    let edits: Vec<String> = recorded
+        .iter()
+        .filter(|r| r.path.ends_with("/editMessageReplyMarkup"))
+        .map(|r| String::from_utf8_lossy(&r.body).to_string())
+        .collect();
+    assert_eq!(edits.len(), 2);
+    for edit in &edits {
+        assert!(edit.contains("https://www.facebook.com/groups/1/posts/9"));
+        assert!(edit.contains("https://zalo.me/0912345678"));
+    }
+    assert!(edits[0].contains("Không liên quan"));
+    assert!(edits[1].contains("📞 Đã liên hệ"));
+    assert!(!edits[1].contains("fb:"));
+
+    let answers: Vec<String> = recorded
+        .iter()
+        .filter(|r| r.path.ends_with("/answerCallbackQuery"))
+        .map(|r| String::from_utf8_lossy(&r.body).to_string())
+        .collect();
+    assert!(answers
+        .iter()
+        .any(|a| a.contains("cb_contacted") && a.contains("Đã ghi nhận: đã liên hệ")));
 }

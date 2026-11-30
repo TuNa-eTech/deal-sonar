@@ -1,8 +1,10 @@
+use std::collections::{BTreeSet, HashMap, HashSet};
+
 use rusqlite::{params, OptionalExtension, Row};
 
 use crate::models::{
-    new_ulid, CrawlRunInput, CrawlRunRecord, DiscoveredSourceInput, SourceListItem, SourceRecord,
-    UpsertSourcesResult,
+    new_ulid, AlsoSeenInEntry, CrawlRunInput, CrawlRunRecord, DiscoveredSourceInput,
+    SourceListItem, SourceRecord, SourceWeekStats, UpsertSourcesResult,
 };
 use crate::{Store, StoreError};
 
@@ -174,6 +176,140 @@ impl Store {
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(items)
+    }
+
+    /// Last-7-days activity per source id (sources with no activity still get an entry).
+    ///
+    /// Posts use `posts_source_time(source_id, captured_at)` per source. Leads have no source
+    /// column, so they are read once for the whole window through `leads_radar_time`
+    /// (radar, created_at) joined to their post, never once per source. A lead counts for its
+    /// original post's source and for every source in its `also_seen_in` list (duplicates merged
+    /// into it), once per source.
+    ///
+    /// Leads the user rejected do not count as value: a lead whose latest feedback is
+    /// `irrelevant`, `peer`, `duplicate` or `spam` is skipped in `leads_7d` and `last_lead_at`.
+    /// `wrong_fields` still counts (right need, only the extracted fields were wrong).
+    pub fn source_week_stats(
+        &self,
+        now_ms: i64,
+    ) -> Result<HashMap<String, SourceWeekStats>, StoreError> {
+        let since_7d = now_ms.saturating_sub(7 * 86_400_000);
+        let conn = self.lock_conn()?;
+        let mut stats: HashMap<String, SourceWeekStats> = HashMap::new();
+
+        {
+            let mut stmt = conn.prepare(
+                "SELECT s.id,
+                   (SELECT COUNT(*) FROM posts p
+                     WHERE p.source_id = s.id AND p.captured_at >= ?1),
+                   (SELECT MIN(p.captured_at) FROM posts p WHERE p.source_id = s.id)
+                 FROM sources s",
+            )?;
+            let rows = stmt.query_map(params![since_7d], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, Option<i64>>(2)?,
+                ))
+            })?;
+            for row in rows {
+                let (id, posts_7d, first_post_at) = row?;
+                stats.insert(
+                    id,
+                    SourceWeekStats {
+                        posts_7d,
+                        first_post_at,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+
+        // Evaluations whose latest answer rejects the lead. Feedback is a small table written by
+        // hand, so it is read once instead of being looked up per lead (it has no evaluation index).
+        let mut latest_label: HashMap<String, String> = HashMap::new();
+        {
+            let mut stmt = conn.prepare(
+                "SELECT evaluation_id, label FROM feedback
+                 WHERE origin != 'preview' AND label != 'missed'
+                 ORDER BY created_at ASC, id ASC",
+            )?;
+            let rows =
+                stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            for row in rows {
+                let (evaluation_id, label) = row?;
+                latest_label.insert(evaluation_id, label);
+            }
+        }
+        let rejected: HashSet<String> = latest_label
+            .into_iter()
+            .filter(|(_, label)| {
+                matches!(label.as_str(), "irrelevant" | "peer" | "duplicate" | "spam")
+            })
+            .map(|(evaluation_id, _)| evaluation_id)
+            .collect();
+
+        // Newest kept lead per source over all time, by the lead's original post.
+        {
+            let mut stmt = conn.prepare(
+                "SELECT p.source_id, l.evaluation_id, l.created_at
+                 FROM leads l JOIN posts p ON p.id = l.post_id",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })?;
+            for row in rows {
+                let (source_id, evaluation_id, created_at) = row?;
+                if rejected.contains(&evaluation_id) {
+                    continue;
+                }
+                if let Some(entry) = stats.get_mut(&source_id) {
+                    entry.last_lead_at = entry.last_lead_at.max(Some(created_at));
+                }
+            }
+        }
+
+        // Leads of the window, including duplicates merged into them.
+        {
+            let mut stmt = conn.prepare(
+                "SELECT p.source_id, l.also_seen_in, l.created_at, l.evaluation_id
+                 FROM radars r
+                 JOIN leads l ON l.radar_id = r.id AND l.created_at >= ?1
+                 JOIN posts p ON p.id = l.post_id",
+            )?;
+            let rows = stmt.query_map(params![since_7d], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })?;
+            for row in rows {
+                let (origin, also_raw, created_at, evaluation_id) = row?;
+                if rejected.contains(&evaluation_id) {
+                    continue;
+                }
+                let mut source_ids = BTreeSet::from([origin]);
+                if let Some(raw) = also_raw {
+                    if let Ok(entries) = serde_json::from_str::<Vec<AlsoSeenInEntry>>(&raw) {
+                        source_ids.extend(entries.into_iter().map(|e| e.source_id));
+                    }
+                }
+                for source_id in source_ids {
+                    if let Some(entry) = stats.get_mut(&source_id) {
+                        entry.leads_7d += 1;
+                        entry.last_lead_at = entry.last_lead_at.max(Some(created_at));
+                    }
+                }
+            }
+        }
+
+        Ok(stats)
     }
 
     /// Mark a source as followed (`followed = 1`).

@@ -61,6 +61,24 @@ pub struct SourceListItem {
     pub posts_last_24h: i64,
 }
 
+/// Last-7-days activity of one source, for the weekly review.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceWeekStats {
+    /// Posts captured from this source in the window.
+    pub posts_7d: i64,
+    /// Capture time of the oldest post ever stored from this source (how long we have been reading it).
+    /// Only an approximation of "followed since": there is no follow date, so posts captured before
+    /// the user followed, or kept across an unfollow and refollow, make it look earlier than it is.
+    pub first_post_at: Option<i64>,
+    /// Leads created in the window whose original post is from this source, or that were merged
+    /// from a duplicate seen in this source (`leads.also_seen_in`). Each lead counts once per source.
+    /// Leads whose latest feedback is `irrelevant | peer | duplicate | spam` are left out.
+    pub leads_7d: i64,
+    /// Newest lead (any time) whose original post is from this source, or, inside the window, one
+    /// merged from a duplicate seen here. Leads rejected as above are left out.
+    pub last_lead_at: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CrawlRunInput {
     pub id: String,

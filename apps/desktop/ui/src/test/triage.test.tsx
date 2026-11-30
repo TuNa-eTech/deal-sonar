@@ -111,6 +111,7 @@ describe("Triage queue", () => {
     await screen.findByRole("heading", { name: "Cơ hội" });
     await user.click(screen.getAllByRole("button", { name: "+ Tạo radar" })[0]!);
     const dialog = await screen.findByRole("dialog", { name: "Trình tạo và sửa Radar" });
+    await user.click(within(dialog).getByRole("button", { name: "Tùy chỉnh chi tiết" }));
     await user.click(within(dialog).getByRole("button", { name: /^Chọn mẫu theo ngành/ }));
     const lifetime = () => within(dialog).getByText("Tin còn giá trị").nextElementSibling?.textContent;
     await user.click(within(dialog).getByRole("button", { name: /Tuyển dụng/i }));

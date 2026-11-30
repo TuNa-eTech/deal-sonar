@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use dealsonar_core::dto::{
     AiProviderId, Channel, ChannelRemoveResult, ChromeConnectOptions, ChromeConnectResult,
-    LicenseStatus, ModelTierMap, ProbeResult, Settings, SettingsPatch, TelegramSetupStatus,
-    TelegramTestResult,
+    HealthStatus, LicenseStatus, ModelTierMap, ProbeResult, Settings, SettingsPatch,
+    TelegramSetupStatus, TelegramTestResult,
 };
 use tauri::State;
 
@@ -72,6 +72,13 @@ pub async fn telegram_test(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn daily_summary_send_test(
+    state: State<'_, DesktopState>,
+) -> Result<TelegramTestResult, CommandError> {
+    Ok(state.core().daily_summary_send_test()?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn channel_list(state: State<'_, DesktopState>) -> Result<Vec<Channel>, CommandError> {
     Ok(state.core().channel_list()?)
 }
@@ -104,6 +111,14 @@ pub async fn chrome_connect(
         extension_id,
         resume_crawl: resume_crawl.unwrap_or(false),
     }))?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn chrome_set_automatic_scanning(
+    state: State<'_, DesktopState>,
+    enabled: bool,
+) -> Result<HealthStatus, CommandError> {
+    Ok(state.core().chrome_set_automatic_scanning(enabled)?)
 }
 
 #[tauri::command(rename_all = "snake_case")]

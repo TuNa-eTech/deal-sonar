@@ -116,6 +116,7 @@ export const App: React.FC = () => {
   const [unreadNewCount, setUnreadNewCount] = useState<number>(0);
 
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [onboardingPausedForSettings, setOnboardingPausedForSettings] = useState(false);
   const [wizardState, setWizardState] = useState<{
     open: boolean;
     template: RadarTemplate | null;
@@ -359,9 +360,31 @@ export const App: React.FC = () => {
             const hl = await api.healthGet();
             setHealth(hl);
           }}
+          onDismissAbsence={async (id) => {
+            setHealth(await api.absenceDismiss(id));
+          }}
+          onEnableAutoScan={async () => {
+            const hl = await api.chromeSetAutomaticScanning(true);
+            setHealth(hl);
+          }}
           onOpenRadars={() => setScreen("radars")}
           onOpenHealth={() => setScreen("health")}
         />
+        {onboardingPausedForSettings && !onboardingOpen && (
+          <div className="health-banner info" role="status">
+            <span>Bạn đang tạm dừng bước thiết lập ban đầu để cài đặt thông báo.</span>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                setOnboardingPausedForSettings(false);
+                setOnboardingOpen(true);
+              }}
+            >
+              Quay lại tiếp tục thiết lập
+            </Button>
+          </div>
+        )}
 
         <main className={`screen-scroll screen-${screen}`}><div role="tabpanel" id="workspace-panel" aria-labelledby={`tab-${screen}`}>
           {screen === "inbox" && (
@@ -374,6 +397,15 @@ export const App: React.FC = () => {
                 setWizardState({
                   open: true,
                   template: tpl,
+                  editRadar: null,
+                  initialStep: 1,
+                })
+              }
+              onCreateRadarFromGoal={(goal: string) =>
+                setWizardState({
+                  open: true,
+                  template: null,
+                  goal,
                   editRadar: null,
                   initialStep: 1,
                 })
@@ -443,7 +475,10 @@ export const App: React.FC = () => {
               license={license}
               onSettingsUpdated={setSettings}
               onLicenseUpdated={setLicense}
-              onReopenOnboarding={() => setOnboardingOpen(true)}
+              onReopenOnboarding={() => {
+                setOnboardingPausedForSettings(false);
+                setOnboardingOpen(true);
+              }}
               onAllDataDeleted={() => {
                 clearWorkspace();clearUndo();
                 setScreen("inbox");
@@ -454,14 +489,21 @@ export const App: React.FC = () => {
         </div></main>
       </div>
 
-      {/* First-Run Privacy Consent & 5-Step Onboarding Wizard */}
+      {/* First-Run Privacy Consent & 3-Step Onboarding Wizard */}
       {onboardingOpen && (
         <OnboardingModal
           settings={settings}
           health={health}
           onSettingsUpdated={setSettings}
+          onOpenNotificationSettings={() => {
+            setOnboardingOpen(false);
+            setOnboardingPausedForSettings(true);
+            setSettingsSection("notifications");
+            setScreen("settings");
+          }}
           onComplete={(openWizard, goal) => {
             setOnboardingOpen(false);
+            setOnboardingPausedForSettings(false);
             if (openWizard) {
               setWizardState({
                 open: true,
