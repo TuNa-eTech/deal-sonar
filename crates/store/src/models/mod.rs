@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use ulid::Ulid;
 
+mod browse;
 mod contacts;
 mod domain;
 mod leads;
@@ -13,6 +14,7 @@ mod radars;
 mod sources;
 mod util;
 
+pub use browse::*;
 pub use contacts::*;
 pub use domain::*;
 pub use leads::*;

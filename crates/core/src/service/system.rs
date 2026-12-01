@@ -1,6 +1,17 @@
 //! License, health, diagnostics, workspace actions, and data lifecycle commands.
 
+use crate::dto::{DataPurgePreview, DataStorageStats, ManualPurgeResult};
+
 use super::*;
+
+fn manual_purge_result(report: dealsonar_store::ManualPurgeReport) -> ManualPurgeResult {
+    ManualPurgeResult {
+        purged: report.purged,
+        skipped_with_lead: report.skipped_with_lead,
+        skipped_pending_ai: report.skipped_pending_ai,
+        already_purged_or_missing: report.already_purged_or_missing,
+    }
+}
 
 impl CoreService {
     pub fn license_get(&self) -> CoreResult<LicenseStatus> {
@@ -245,10 +256,7 @@ impl CoreService {
     pub fn data_purge(&self, unmatched_retention_days: Option<u32>) -> CoreResult<DataPurgeResult> {
         self.ensure_not_shutting_down()?;
         let now = now_ms();
-        let days = match unmatched_retention_days {
-            Some(d) => d,
-            None => self.rt.load_settings()?.unmatched_retention_days,
-        };
+        let days = self.effective_retention_days(unmatched_retention_days)?;
         let report = self.rt.store.purge_expired(now, days)?;
         let prev_cleaned = self
             .rt
@@ -258,6 +266,73 @@ impl CoreService {
             posts_purged: report.posts_purged,
             evaluations_cleaned: report.evaluations_scrubbed + prev_cleaned,
         })
+    }
+
+    /// How many posts [`Self::data_purge`] would remove right now for the same argument.
+    pub fn data_purge_preview(
+        &self,
+        unmatched_retention_days: Option<u32>,
+    ) -> CoreResult<DataPurgePreview> {
+        let days = self.effective_retention_days(unmatched_retention_days)?;
+        let posts_to_purge = self.rt.store.count_expired_posts(now_ms(), days)?;
+        Ok(DataPurgePreview {
+            retention_days: days,
+            posts_to_purge,
+        })
+    }
+
+    /// Remove the content of the given posts now ("xoá nội dung"). Posts that became leads or
+    /// still wait for AI are kept; removed posts stay as tombstones so they are not collected
+    /// again as new.
+    pub fn post_purge_content(&self, post_ids: Vec<String>) -> CoreResult<ManualPurgeResult> {
+        const MAX_POSTS: usize = 500;
+        self.ensure_not_shutting_down()?;
+        if post_ids.is_empty() {
+            return Err(CoreError::Validation(
+                "Chọn ít nhất một bài để xoá nội dung".to_string(),
+            ));
+        }
+        if post_ids.len() > MAX_POSTS {
+            return Err(CoreError::Validation(format!(
+                "Chỉ xoá nội dung tối đa {MAX_POSTS} bài mỗi lần"
+            )));
+        }
+        let report = self.rt.store.purge_posts_content(&post_ids, now_ms())?;
+        Ok(manual_purge_result(report))
+    }
+
+    /// Remove the content of every retained post of one source, with the same guards as
+    /// [`Self::post_purge_content`].
+    pub fn source_purge_content(&self, source_id: &str) -> CoreResult<ManualPurgeResult> {
+        self.ensure_not_shutting_down()?;
+        if self.rt.store.source_get(source_id)?.is_none() {
+            return Err(CoreError::NotFound {
+                entity: "source",
+                id: source_id.to_string(),
+            });
+        }
+        let report = self.rt.store.purge_source_content(source_id, now_ms())?;
+        Ok(manual_purge_result(report))
+    }
+
+    pub fn data_storage_stats(&self) -> CoreResult<DataStorageStats> {
+        let stats = self.rt.store.storage_stats()?;
+        Ok(DataStorageStats {
+            retained_posts: stats.retained_posts,
+            purged_posts: stats.purged_posts,
+            posts_with_lead: stats.posts_with_lead,
+            oldest_retained_captured_at: stats.oldest_retained_captured_at,
+            db_size_bytes: stats.db_size_bytes,
+            unmatched_retention_days: self.rt.load_settings()?.unmatched_retention_days,
+        })
+    }
+
+    /// Explicit `days` must be within the supported range; `None` uses the (clamped) setting.
+    fn effective_retention_days(&self, days: Option<u32>) -> CoreResult<u32> {
+        match days {
+            Some(d) => validate_retention_days(d),
+            None => Ok(self.rt.load_settings()?.unmatched_retention_days),
+        }
     }
 
     pub fn data_delete_all(&self, confirm_phrase: &str) -> CoreResult<DataDeleteAllResult> {

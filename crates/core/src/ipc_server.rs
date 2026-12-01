@@ -323,7 +323,7 @@ fn handle_body(
         }
 
         Body::PostsPush {
-            run_id: _,
+            run_id,
             source_ref,
             posts,
         } => {
@@ -358,7 +358,13 @@ fn handle_body(
                     ensure_source_exists(rt, &alt_ref, conn_profile_id, now)?
                 };
 
-                let ingest = pipeline::ingest_raw_post(rt, &post_source, raw_post, now)?;
+                let ingest = pipeline::ingest_raw_post_in_run(
+                    rt,
+                    &post_source,
+                    raw_post,
+                    Some(&run_id),
+                    now,
+                )?;
                 if ingest.was_inserted() {
                     accepted += 1;
                 } else {
@@ -394,7 +400,7 @@ fn handle_body(
             page_loads,
             strategy,
             error,
-            dropped_posts: _,
+            dropped_posts,
         } => {
             if let Some((accepted, duplicates)) =
                 rt.ipc_hub.dedup.lock().expect("dedup lock").get(msg_id)
@@ -423,6 +429,7 @@ fn handle_body(
                 page_loads: i64::from(page_loads),
                 strategy: strategy.map(|s| s.as_str().to_string()),
                 error: error.clone(),
+                posts_dropped: i64::from(dropped_posts.unwrap_or(0)),
             })?;
 
             match status {

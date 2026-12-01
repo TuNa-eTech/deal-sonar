@@ -222,3 +222,49 @@ export function generatePreviewItemsForRadar(
     };
   });
 }
+
+/**
+ * Preview items for explicit stored posts (`PreviewStartInput.post_ids`): unknown or purged ids
+ * are reported as skipped. A crude keyword verdict stands in for the real rules and AI.
+ */
+export function generatePreviewItemsForPosts(
+  radarId: string,
+  postIds: string[]
+): { items: PreviewItem[]; skipped: string[] } {
+  const items: PreviewItem[] = [];
+  const skipped: string[] = [];
+  for (const id of new Set(postIds)) {
+    const post = state.posts.find((p) => p.id === id);
+    if (!post || post.text === null) {
+      skipped.push(id);
+      continue;
+    }
+    const folded = removeVietnameseDiacritics(post.text).toLowerCase();
+    const demand = /\b(can (thue|tim|ban|tho)|tim thue|muon thue)\b/.test(folded);
+    const peer = /(quy can|hoa hong|ben em co)/.test(folded);
+    const match = demand && !peer;
+    items.push({
+      evaluation_id: `prev-eval-${radarId}-${id}`,
+      post_id: id,
+      verdict: match ? "match" : "no_match",
+      score: match ? 0.82 : 0.21,
+      intent: demand ? "demand" : "supply",
+      author_role: peer ? "peer" : "end_user",
+      summary: post.text.slice(0, 80),
+      reason: match
+        ? "Người đăng nêu rõ nhu cầu phù hợp mô tả của radar."
+        : peer
+          ? "Người cùng nghề chào hàng, không phải khách."
+          : "Bài không nêu nhu cầu phù hợp mô tả của radar.",
+      decided_by: "ai",
+      fields: {},
+      source_name: post.source_name,
+      author_name: post.author_name,
+      permalink: post.permalink,
+      post_text: post.text,
+      post_created_at: post.created_at,
+      feedback_label: null,
+    });
+  }
+  return { items, skipped };
+}

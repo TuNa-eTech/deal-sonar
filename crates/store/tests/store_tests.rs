@@ -181,6 +181,7 @@ fn make_post(
         created_at: Some(captured_at - 60_000),
         captured_at,
         strategy: "network".to_string(),
+        first_run_id: None,
     }
 }
 
@@ -402,6 +403,7 @@ fn test_sources_and_crawl_runs_repository() {
             page_loads: 1,
             strategy: Some("network".to_string()),
             error: None,
+            posts_dropped: 0,
         })
         .unwrap();
     store
@@ -417,6 +419,7 @@ fn test_sources_and_crawl_runs_repository() {
             page_loads: 2,
             strategy: Some("network".to_string()),
             error: None,
+            posts_dropped: 0,
         })
         .unwrap();
 
@@ -2143,29 +2146,20 @@ fn durable_feedback_migrates_rejection_labels_and_survives_preview_cleanup() {
     let backups = tmp.path().join("backups");
     let store = Store::open_with_migrations(&db, &backups, &MIGRATIONS[..1]).unwrap();
     let source = seed_source(&store, "feedback-migration", "Migration", true);
-    let (post, _) = store
-        .insert_post(&make_post(
-            &source,
-            "migration-post",
-            "author",
-            "Author",
-            "Bài không khớp nhưng đã được xác nhận loại đúng",
-            "hash",
-            123,
-            BASE_TS,
-        ))
-        .unwrap();
     drop(store);
-    // The radar is written with plain SQL: this database only has schema v1, which predates
-    // columns the current `radar_create_draft` writes.
+    // The post and radar are written with plain SQL: this database only has schema v1, which
+    // predates columns the current `insert_post` and `radar_create_draft` write.
+    let post_id = "migration-post".to_string();
     let version_id = "old-version".to_string();
     let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute("INSERT INTO posts (id,platform,external_id,source_id,permalink,text,content_hash,simhash,captured_at,strategy) VALUES (?1,'facebook','migration-post',?2,'https://www.facebook.com/groups/123/posts/migration-post/','Bài không khớp nhưng đã được xác nhận loại đúng','hash',123,?3,'network')",
+        rusqlite::params![post_id, source, BASE_TS]).unwrap();
     conn.execute("INSERT INTO radars (id,name,status,current_version,notify,created_at,updated_at) VALUES ('old-radar','Migration','draft',1,'{}',?1,?1)", rusqlite::params![BASE_TS]).unwrap();
     conn.execute("INSERT INTO radar_versions (id,radar_id,version,description,fields,match_policy,created_at) VALUES (?1,'old-radar',1,'Radar','[]','{}',?2)", rusqlite::params![version_id, BASE_TS]).unwrap();
     conn.execute("INSERT INTO evaluations (id,post_id,radar_version_id,state,verdict,is_preview,created_at) VALUES ('old-eval',?1,?2,'done','no_match',1,?3)",
-        rusqlite::params![post.id, version_id, BASE_TS]).unwrap();
+        rusqlite::params![post_id, version_id, BASE_TS]).unwrap();
     conn.execute("INSERT INTO feedback (id,evaluation_id,radar_version_id,post_id,label,post_text,origin,created_at) VALUES ('old-feedback','old-eval',?1,?2,'correct','Snapshot','preview',?3)",
-        rusqlite::params![version_id, post.id, BASE_TS]).unwrap();
+        rusqlite::params![version_id, post_id, BASE_TS]).unwrap();
     drop(conn);
     let store = Store::open(&db, &backups).unwrap();
     assert_eq!(

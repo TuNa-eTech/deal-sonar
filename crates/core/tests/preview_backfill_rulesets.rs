@@ -115,6 +115,7 @@ fn seed_post(store: &Store, source_id: &str, ext_id: &str, text: &str, captured_
             created_at: Some(captured_at),
             captured_at,
             strategy: "graphql".to_string(),
+            first_run_id: None,
         })
         .expect("insert_post");
     rec.id
@@ -264,6 +265,7 @@ async fn streaming_preview_crawl_request_and_all_three_quality_warnings() {
             fields: None,
             match_policy: None,
             source_ids: None,
+            post_ids: None,
         })
         .await
         .expect("preview zero matches");
@@ -310,6 +312,7 @@ async fn streaming_preview_crawl_request_and_all_three_quality_warnings() {
             fields: None,
             match_policy: None,
             source_ids: None,
+            post_ids: None,
         })
         .await
         .expect("preview broad + missing required");
@@ -363,12 +366,10 @@ async fn streaming_preview_crawl_request_and_all_three_quality_warnings() {
         0,
         "preview must NEVER create live leads in Inbox"
     );
-    assert!(
-        service
-            .radar_set_status_from_desktop(&radar_id, RadarStatus::Active, None)
-            .await
-            .is_err()
-    );
+    assert!(service
+        .radar_set_status_from_desktop(&radar_id, RadarStatus::Active, None)
+        .await
+        .is_err());
     let activated = service
         .radar_set_status_from_desktop(&radar_id, RadarStatus::Active, Some(&prev_broad.preview_id))
         .await
@@ -1551,6 +1552,7 @@ async fn preview_returns_immediately_cancels_reports_errors_and_preserves_feedba
         fields: None,
         match_policy: None,
         source_ids: None,
+        post_ids: None,
     };
     let first = tokio::time::timeout(
         Duration::from_secs(1),

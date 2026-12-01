@@ -127,6 +127,34 @@ pub struct PurgeReport {
     pub authors_deleted: usize,
 }
 
+/// Outcome of a manual "xoá nội dung" request (`purge_posts_content` / `purge_source_content`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManualPurgeReport {
+    /// Posts whose content was removed (tombstone kept).
+    pub purged: usize,
+    /// Posts kept because they became a lead.
+    pub skipped_with_lead: usize,
+    /// Posts kept because a live evaluation still waits for (or failed) AI.
+    pub skipped_pending_ai: usize,
+    /// Requested ids that do not exist or whose content was already removed.
+    pub already_purged_or_missing: usize,
+}
+
+/// Raw post storage footprint (`04-data-model.md §5`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StorageStats {
+    /// Posts that still store their text.
+    pub retained_posts: i64,
+    /// Tombstones: posts whose content was removed (only hashes/metadata kept).
+    pub purged_posts: i64,
+    /// Distinct posts referenced by at least one lead.
+    pub posts_with_lead: i64,
+    /// Capture time of the oldest post that still stores its text.
+    pub oldest_retained_captured_at: Option<i64>,
+    /// Size of the main database file (`page_count * page_size`, excludes the WAL).
+    pub db_size_bytes: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SchemaMigrationRecord {
     pub version: i32,

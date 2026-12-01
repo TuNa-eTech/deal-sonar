@@ -85,7 +85,7 @@ impl CoreService {
             }
         }
         if let Some(v) = patch.unmatched_retention_days {
-            settings.unmatched_retention_days = v.max(1);
+            settings.unmatched_retention_days = validate_retention_days(v)?;
         }
         if let Some(v) = patch.debug_keep_ai_io {
             settings.debug_keep_ai_io = v;
@@ -264,6 +264,20 @@ impl CoreService {
         }
         let _ = self.rt.emit_health_if_changed(now_ms())?;
         Ok(settings)
+    }
+}
+
+/// `unmatched_retention_days` must stay within the range the UI and privacy notice promise.
+pub(super) fn validate_retention_days(days: u32) -> CoreResult<u32> {
+    let range = crate::dto::UNMATCHED_RETENTION_DAYS_RANGE;
+    if range.contains(&days) {
+        Ok(days)
+    } else {
+        Err(CoreError::Validation(format!(
+            "Số ngày giữ bài không khớp phải từ {} đến {} ngày",
+            range.start(),
+            range.end()
+        )))
     }
 }
 

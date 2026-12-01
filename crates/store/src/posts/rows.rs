@@ -47,6 +47,7 @@ pub(crate) fn map_post_row(row: &Row<'_>) -> rusqlite::Result<PostRecord> {
         captured_at: row.get("captured_at")?,
         strategy: row.get("strategy")?,
         purged_at: row.get("purged_at")?,
+        first_run_id: row.get("first_run_id")?,
     })
 }
 

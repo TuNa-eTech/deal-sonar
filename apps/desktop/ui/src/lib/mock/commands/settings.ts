@@ -13,6 +13,7 @@ import { nextId } from "../ids";
 import { emitMockEvent } from "../events";
 import { buildPlanLimits } from "../seed";
 import { state } from "../store";
+import { validateRetentionDays } from "../retention";
 
 export const settingsCommands: MockCommandTable = {
   settings_get: async () => {
@@ -21,6 +22,9 @@ export const settingsCommands: MockCommandTable = {
 
   settings_set: async (args) => {
     const patch = (args.patch ?? args) as Partial<Settings>;
+    if (patch.unmatched_retention_days !== undefined) {
+      validateRetentionDays(patch.unmatched_retention_days);
+    }
     state.settings = {
       ...state.settings,
       ...patch,

@@ -16,7 +16,7 @@ Bản ý tưởng tóm tắt: "chỉ đọc với tần suất thấp, không t�
 | P4 | **Chỉ group đã tham gia.** | Extension dùng phiên của người dùng và chỉ mở group trong kế hoạch quét; group không truy cập được bị bỏ khỏi lịch |
 | P5 | **Không lập danh sách cá nhân.** Không thu danh sách thành viên, không đọc trang cá nhân | Không có bộ trích nào cho các trang đó; `host_permissions` và `matches` của content script đều chỉ gồm `/groups/*`, nên extension không có quyền chạy trên trang cá nhân |
 | P6 | **Dữ liệu ở lại máy.** Không có máy chủ nhận dữ liệu người dùng | Kiến trúc không backend; hai luồng ra duy nhất được nêu rõ cho người dùng ([Kiến trúc §2](../architecture/01-overview.md#2-sơ-đồ-ngữ-cảnh)) |
-| P7 | **Giữ tối thiểu.** Bài không khớp bị xoá nội dung sau 30 ngày | Công việc `purge_expired` ([Dữ liệu §5](../specs/04-data-model.md#5-lưu-giữ-và-dọn-dẹp)) |
+| P7 | **Giữ tối thiểu.** Bài không khớp bị xoá nội dung sau thời hạn giữ, mặc định 30 ngày (chỉnh 7–90) | Công việc `purge_expired` ([Dữ liệu §5](../specs/04-data-model.md#5-lưu-giữ-và-dọn-dẹp)) |
 | P8 | **Không bán dữ liệu.** Sản phẩm không có tính năng xuất hàng loạt thông tin liên hệ độc lập với tin | Xuất file luôn theo tin của một radar; không có màn "xuất mọi số điện thoại" |
 
 Nguyên tắc P8 có một vùng xám cần bạn quyết định: bảng tin có cột số điện thoại và xuất được ra CSV, nên về mặt kỹ thuật người dùng tự tạo được danh sách liên hệ. Thiết kế hiện tại giữ tính năng này vì nó là giá trị cốt lõi (gọi cho khách), nhưng không thêm công cụ nào để gom và khử trùng liên hệ hàng loạt ngoài danh bạ CRM.

@@ -258,6 +258,9 @@ pub struct CrawlRun {
     pub page_loads: i64,
     pub strategy: Option<String>,
     pub error: Option<String>,
+    /// Posts the extension reported as dropped for this run (never reached the desktop).
+    #[serde(default)]
+    pub posts_dropped: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -450,6 +453,11 @@ impl Default for CrawlPolicySettings {
     }
 }
 
+/// Default days an unmatched post keeps its text (`04-data-model.md §5`).
+pub const DEFAULT_UNMATCHED_RETENTION_DAYS: u32 = 30;
+/// Smallest and largest `unmatched_retention_days` the user can choose.
+pub const UNMATCHED_RETENTION_DAYS_RANGE: std::ops::RangeInclusive<u32> = 7..=90;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub privacy_consent_accepted: bool,
@@ -519,7 +527,7 @@ impl Default for Settings {
             quiet_hours: QuietHours::default(),
             os_notifications_enabled: true,
             crawl_policy: CrawlPolicySettings::default(),
-            unmatched_retention_days: 90,
+            unmatched_retention_days: DEFAULT_UNMATCHED_RETENTION_DAYS,
             debug_keep_ai_io: false,
             daily_summary_enabled: default_daily_summary_enabled(),
             daily_summary_time: default_daily_summary_time(),

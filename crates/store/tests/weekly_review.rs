@@ -61,6 +61,7 @@ fn insert_post(store: &Store, source_id: &str, ext_id: &str, captured_at: i64) -
             created_at: Some(captured_at - 60_000),
             captured_at,
             strategy: "network".to_string(),
+            first_run_id: None,
         })
         .expect("insert post")
         .0

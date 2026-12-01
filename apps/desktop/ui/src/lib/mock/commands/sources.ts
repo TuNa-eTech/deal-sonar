@@ -69,6 +69,7 @@ export const sourceCommands: MockCommandTable = {
       page_loads: 1,
       strategy: "network",
       error: null,
+      posts_dropped: 0,
     };
     src.last_crawl_at = now;
     src.stored_post_count += 4;

@@ -19,7 +19,7 @@
 │                        DealSonar Desktop App (`dealsonar`)                         │
 │  ┌──────────────────────────────────────────────────────────────────────────────┐  │
 │  │ Tauri v2 Shell (`apps/desktop`): React 18 UI, System Tray, Single-Instance,  │  │
-│  │ Autostart, Strict CSP, Safe Permalink Opener, 55 IPC Commands & Push Events  │  │
+│  │ Autostart, Strict CSP, Safe Permalink Opener, 76 IPC Commands & Push Events  │  │
 │  └──────────────────────────────────────┬───────────────────────────────────────┘  │
 │                                         ▼                                          │
 │  ┌──────────────────────────────────────────────────────────────────────────────┐  │
@@ -45,7 +45,7 @@ apps/
   desktop/               Tauri v2 Rust desktop shell (`dealsonar` binary + `dealsonar_desktop` lib)
     capabilities/        Minimal Tauri v2 capability permissions (`core`, `notification`, `autostart`)
     icons/               RGBA PNG, macOS `.icns`, and Windows `.ico` bundle & tray icons
-    src/                 Lifecycle, Vietnamese system tray, logging, URL security, 55 IPC commands
+    src/                 Lifecycle, Vietnamese system tray, logging, URL security, 76 IPC commands
     templates/           7 built-in Radar JSON templates (BĐS, Tuyển dụng, Dịch vụ, Xe cũ, B2B, ...)
     tests/               UI <-> Desktop contract suite & real binary-to-binary E2E suite
     ui/                  React 18 + TypeScript + Vite Vietnamese desktop interface

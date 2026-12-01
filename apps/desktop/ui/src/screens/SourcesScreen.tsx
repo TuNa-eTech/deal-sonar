@@ -2,10 +2,11 @@ import React, { useEffect, useState } from "react";
 import {offerUndo} from "../components/UndoCenter";
 import { api } from "../lib/api";
 import { formatRelativeTime } from "../lib/format";
-import { openSafeSetupUrl, renderHighlightedPostText } from "../lib/security";
+import { openSafeSetupUrl } from "../lib/security";
 import { isIdleSource } from "../lib/weeklyReview";
-import type { LicenseStatus, Post, Source, SourcePostCursor, SourcePostPage } from "../types/ipc";
-import { Badge, Button, Card, Input, Modal, ModalBody, ModalHeader } from "../components/ui";
+import type { LicenseStatus, Source } from "../types/ipc";
+import { Badge, Button, Card, Input } from "../components/ui";
+import { openPostsTab } from "./PostsScreen";
 
 const ALLOWED_GROUP_URL_PREFIXES = [
   "https://www.facebook.com/groups/",
@@ -71,10 +72,6 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [scans]);
 
-  const [ftsOpen, setFtsOpen] = useState(false);
-  const [ftsQuery, setFtsQuery] = useState("");
-  const [ftsPosts, setFtsPosts] = useState<Post[]>([]);
-  const [viewingSource, setViewingSource] = useState<Source | null>(null);
   const [groupUrl, setGroupUrl] = useState("");
   const [groupUrlError, setGroupUrlError] = useState<string | null>(null);
   const [groupUrlHint, setGroupUrlHint] = useState<string | null>(null);
@@ -149,11 +146,6 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
     }
   };
 
-  const runPostSearch = async () => {
-    const res = await api.postSearch(ftsQuery, null, 30);
-    setFtsPosts(res);
-  };
-
   return (
     <div className="sources-workspace">
       <div className="screen-header">
@@ -166,12 +158,7 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
         </div>
 
         <div className="management-header-actions">
-          <Button
-            onClick={() => {
-              setFtsOpen(true);
-              void runPostSearch();
-            }}
-          >
+          <Button onClick={() => openPostsTab({}, { focusSearch: true })}>
             Tìm trong tất cả bài đã đọc
           </Button>
           <Button
@@ -331,7 +318,7 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
                     >
                       Quét ngay
                     </Button>
-                    <Button size="sm" onClick={() => setViewingSource(s)}>
+                    <Button size="sm" onClick={() => openPostsTab({ source: s.id })}>
                       Xem bài đã quét
                     </Button>
                     {scans[s.id] && <small role="status">{scans[s.id]?.text}</small>}
@@ -342,129 +329,6 @@ export const SourcesScreen: React.FC<SourcesScreenProps> = ({
           </tbody>
         </table>
       </div>
-
-      {viewingSource && (
-        <SourcePostsDialog
-          key={viewingSource.id}
-          source={viewingSource}
-          onClose={() => setViewingSource(null)}
-        />
-      )}
-
-      {/* Raw Post FTS Search Drawer (`post_search`) */}
-      {ftsOpen && (
-        <Modal label="Tìm trong tất cả bài đã đọc" size="lg">
-            <ModalHeader>
-              <h3 style={{ margin: 0 }}>Tìm trong tất cả bài đã đọc (không cần gõ dấu)</h3>
-              <Button size="sm" onClick={() => setFtsOpen(false)}>
-                Đóng
-              </Button>
-            </ModalHeader>
-            <ModalBody>
-              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-                <Input
-                  type="search"
-                  placeholder="Gõ từ khoá (ví dụ: cau giay, 2pn, vios)…"
-                  value={ftsQuery}
-                  onChange={(e) => setFtsQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void runPostSearch();
-                  }}
-                />
-                <Button variant="primary" onClick={() => void runPostSearch()}>
-                  Tìm bài
-                </Button>
-              </div>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {ftsPosts.map((p) => (
-                  <Card key={p.id} >
-                    <div className="management-row-heading">
-                      <strong>{p.author_name}</strong>
-                      <span className="field-hint">
-                        {p.source_name}, {formatRelativeTime(p.created_at)}, chiến lược: {p.strategy}
-                      </span>
-                    </div>
-                    <div className="post-plain-text" style={{ fontSize: 12.5, padding: 9 }}>
-                      {renderHighlightedPostText(p.text, ftsQuery ? [ftsQuery] : [])}
-                    </div>
-                  </Card>
-                ))}
-                {ftsPosts.length === 0 && (
-                  <div className="text-muted">Không có bài viết nào khớp từ khoá.</div>
-                )}
-              </div>
-            </ModalBody>
-          </Modal>
-      )}
     </div>
   );
 };
-
-function SourcePostsDialog({ source, onClose }: { source: Source; onClose: () => void }) {
-  const [page, setPage] = useState<SourcePostPage | null>(null);
-  const [request, setRequest] = useState<{ before: SourcePostCursor | null }>({ before: null });
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    void api.postListBySource(source.id, request.before)
-      .then((result) => {
-        if (cancelled) return;
-        setPage((current) => ({
-          items: request.before && current ? [...current.items, ...result.items] : result.items,
-          next_cursor: result.next_cursor,
-        }));
-      })
-      .catch(() => { if (!cancelled) setFailed(true); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [source.id, request]);
-
-  const load = (before: SourcePostCursor | null) => {
-    setLoading(true);
-    setFailed(false);
-    setRequest({ before });
-  };
-
-  const nextCursor = page?.next_cursor;
-  return (
-    <Modal label={`Bài đã quét · ${source.name}`} size="lg">
-      <ModalHeader>
-        <h3>Bài đã quét · {source.name}</h3>
-        <Button size="sm" autoFocus onClick={onClose}>Đóng</Button>
-      </ModalHeader>
-      <ModalBody>
-        {page?.items.length === 0 && <p className="text-muted">Group này chưa có bài đã lưu.</p>}
-        {!!page?.items.length && (
-          <ul className="source-posts">
-            {page.items.map((post) => (
-              <li key={post.id}>
-                <Card>
-                  <div className="management-row-heading">
-                    <strong>{post.author_name}</strong>
-                    <span className="field-hint">
-                      {post.created_at === null ? "Đã quét" : "Đăng"} {formatRelativeTime(post.created_at ?? post.captured_at)}
-                    </span>
-                  </div>
-                  <div className="post-plain-text">{renderHighlightedPostText(post.text)}</div>
-                </Card>
-              </li>
-            ))}
-          </ul>
-        )}
-        {loading && <p role="status" className="text-muted">Đang tải bài đã quét…</p>}
-        {failed && (
-          <>
-            <p role="alert">Không tải được bài đã quét.</p>
-            <Button onClick={() => load(request.before)}>Thử lại</Button>
-          </>
-        )}
-        {!failed && nextCursor && (
-          <Button disabled={loading} onClick={() => load(nextCursor)}>Xem thêm bài</Button>
-        )}
-      </ModalBody>
-    </Modal>
-  );
-}

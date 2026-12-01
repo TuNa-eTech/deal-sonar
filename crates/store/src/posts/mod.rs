@@ -9,6 +9,7 @@ use crate::models::{
 };
 use crate::{Store, StoreError};
 
+mod browse;
 mod dedup;
 mod ingest;
 mod peers;

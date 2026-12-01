@@ -375,7 +375,13 @@ impl CoreRuntime {
 
     /// Load typed [`Settings`] from the SQLite `settings` table, filling defaults for unset keys.
     pub fn load_settings(&self) -> CoreResult<Settings> {
-        if let Some(saved) = self.store.get_setting::<Settings>("app.settings")? {
+        if let Some(mut saved) = self.store.get_setting::<Settings>("app.settings")? {
+            // Older builds accepted any value >= 1; the effective value stays inside the
+            // supported range without rewriting what is stored.
+            let range = crate::dto::UNMATCHED_RETENTION_DAYS_RANGE;
+            saved.unmatched_retention_days = saved
+                .unmatched_retention_days
+                .clamp(*range.start(), *range.end());
             return Ok(saved);
         }
         Ok(Settings::default())
@@ -864,6 +870,7 @@ impl CoreRuntime {
             page_loads: r.page_loads,
             strategy: r.strategy.clone(),
             error: r.error.clone(),
+            posts_dropped: r.posts_dropped,
         }
     }
 

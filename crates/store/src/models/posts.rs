@@ -49,6 +49,9 @@ pub struct NewPost {
     pub created_at: Option<i64>,
     pub captured_at: i64,
     pub strategy: String,
+    /// Crawl run (`posts.push.run_id`) that delivered the post, when known.
+    #[serde(default)]
+    pub first_run_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -76,6 +79,9 @@ pub struct PostRecord {
     pub captured_at: i64,
     pub strategy: String,
     pub purged_at: Option<i64>,
+    /// Crawl run that first delivered the post. Not a foreign key: crawl runs expire after 90 days.
+    #[serde(default)]
+    pub first_run_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

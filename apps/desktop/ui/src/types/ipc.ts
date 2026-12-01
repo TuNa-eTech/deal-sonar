@@ -345,6 +345,142 @@ export interface SourcePostPage {
   next_cursor: SourcePostCursor | null;
 }
 
+/** Status filter of the raw post browser (`post_browse`); `all` lists every retained post. */
+export type PostStatusFilter =
+  | "all"
+  | "lead"
+  | "pending_ai"
+  | "ai_failed"
+  | "duplicate"
+  | "rejected"
+  | "not_evaluated";
+
+/** One status per post, first match wins: lead > pending_ai > ai_failed > duplicate > rejected > not_evaluated. */
+export type PostStatus = Exclude<PostStatusFilter, "all">;
+
+export type EvaluationState = "pending_ai" | "done" | "ai_failed";
+export type EvaluationVerdict = "match" | "no_match";
+
+/** Keyset cursor: `captured_at` and `id` of the last row shown. */
+export interface PostBrowseCursor {
+  at: number;
+  id: string;
+}
+
+/** Every field is optional; `{}` lists the newest retained posts. */
+export interface PostBrowseQuery {
+  source_ids?: string[] | null;
+  /** Inclusive lower bound on `captured_at` (ms). */
+  since?: number | null;
+  /** Inclusive upper bound on `captured_at` (ms). */
+  until?: number | null;
+  status?: PostStatusFilter | null;
+  /** Judge status (and the row summary) by this radar only. */
+  radar_id?: string | null;
+  /** Diacritic-insensitive full-text search; blank = no search. */
+  search?: string | null;
+  truncated_only?: boolean | null;
+  cursor?: PostBrowseCursor | null;
+  /** 1..=100, default 30. */
+  limit?: number | null;
+}
+
+export interface PostBrowseItem {
+  id: string;
+  source_id: string;
+  source_name: string;
+  author_name: string;
+  permalink: string;
+  text: string;
+  text_truncated: boolean;
+  created_at: number | null;
+  captured_at: number;
+  strategy: Post["strategy"];
+  attachment_count: number;
+  /** `false` when this post is a copy inside a duplicate cluster. */
+  is_cluster_head: boolean;
+  /** Posts in its duplicate cluster (1 = no duplicates). */
+  cluster_size: number;
+  lead_ids: string[];
+  radars_evaluated: number;
+  reject_reasons: RejectReason[];
+  status: PostStatus;
+}
+
+export interface PostBrowsePage {
+  items: PostBrowseItem[];
+  next_cursor: PostBrowseCursor | null;
+  /** Matching posts, counted up to 1000. */
+  total_capped: number;
+  /** More than `total_capped` posts match (show "1.000+"). */
+  total_is_capped: boolean;
+}
+
+export interface PostEvaluationView {
+  evaluation_id: string;
+  radar_id: string;
+  radar_name: string;
+  radar_version_id: string;
+  radar_version: number;
+  state: EvaluationState;
+  /** `null` while the evaluation waits for AI or failed. */
+  decided_by: DecidedBy | null;
+  verdict: EvaluationVerdict | null;
+  reject_reason: RejectReason | null;
+  score: number | null;
+  reason: string | null;
+  summary: string | null;
+  created_at: number;
+  decided_at: number | null;
+  lead_id: string | null;
+  lead_status: LeadStatus | null;
+}
+
+export interface PostLeadRef {
+  lead_id: string;
+  radar_id: string;
+  radar_name: string;
+  status: LeadStatus;
+  created_at: number;
+}
+
+export interface PostClusterCopyView {
+  id: string;
+  source_id: string;
+  source_name: string;
+  permalink: string;
+  captured_at: number;
+  is_cluster_head: boolean;
+  purged: boolean;
+}
+
+export interface PostWatchingRadar {
+  id: string;
+  name: string;
+  status: RadarStatus;
+}
+
+export interface PostDetailView {
+  /** `text` is `null` and `purged_at` set when the post content was purged. */
+  post: Post;
+  status: PostStatus;
+  cluster_size: number;
+  evaluations: PostEvaluationView[];
+  leads: PostLeadRef[];
+  /** Other posts in the same duplicate cluster, oldest first. */
+  cluster_copies: PostClusterCopyView[];
+  /** Radars linked to the post's group now. */
+  watching_radars: PostWatchingRadar[];
+}
+
+/** Outcome of `post_purge_content` / `source_purge_content`. */
+export interface ManualPurgeResult {
+  purged: number;
+  skipped_with_lead: number;
+  skipped_pending_ai: number;
+  already_purged_or_missing: number;
+}
+
 export interface LeadDetail {
   lead: Lead;
   post: Post;
@@ -584,6 +720,28 @@ export interface CrawlRun {
   page_loads: number;
   strategy: "network" | "embedded" | "dom" | null;
   error: string | null;
+  /** Posts the Chrome extension had to drop because its queue was full (never reached Desktop). */
+  posts_dropped: number;
+}
+
+/** How many posts `data_purge` would remove now for `retention_days`. */
+export interface DataPurgePreview {
+  retention_days: number;
+  posts_to_purge: number;
+}
+
+/** Raw post storage footprint for Cài đặt › Dữ liệu. */
+export interface DataStorageStats {
+  /** Posts that still store their text. */
+  retained_posts: number;
+  /** Posts whose content was removed; hashes kept for dedup. */
+  purged_posts: number;
+  /** Distinct posts that became a lead (kept until the lead is deleted). */
+  posts_with_lead: number;
+  oldest_retained_captured_at: number | null;
+  /** Main database file size (excludes the WAL). */
+  db_size_bytes: number;
+  unmatched_retention_days: number;
 }
 
 export interface AiDailyUsageRow {
@@ -892,6 +1050,8 @@ export interface PreviewRunState {
   items: PreviewItem[];
   warnings: PreviewWarning[];
   error: string | null;
+  /** Requested `post_ids` that were not previewed (unknown, purged, or over the cap); omitted when empty. */
+  skipped_post_ids?: string[];
 }
 
 export interface PreviewStartInput {
@@ -901,6 +1061,8 @@ export interface PreviewStartInput {
   fields?: FieldDef[];
   match_policy?: MatchPolicy;
   source_ids?: string[];
+  /** Preview exactly these stored posts instead of the newest posts of `source_ids` (side-effect free). */
+  post_ids?: string[];
 }
 
 export interface LeadFeedbackInput {

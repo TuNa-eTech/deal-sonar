@@ -22,6 +22,18 @@ pub fn ingest_raw_post(
     raw: &RawPost,
     now: i64,
 ) -> CoreResult<IngestPostOutcome> {
+    ingest_raw_post_in_run(rt, source, raw, None, now)
+}
+
+/// [`ingest_raw_post`] for a post delivered by crawl run `run_id` (`posts.push.run_id`), which
+/// is recorded as the post's `first_run_id` when the post is new.
+pub fn ingest_raw_post_in_run(
+    rt: &Arc<CoreRuntime>,
+    source: &SourceRecord,
+    raw: &RawPost,
+    run_id: Option<&str>,
+    now: i64,
+) -> CoreResult<IngestPostOutcome> {
     // T1: Normalize text, language detection, content_hash, and 64-bit SimHash
     let norm = normalize_text(&raw.text);
     let phones = collect_e164_phones(&norm.text_norm);
@@ -58,10 +70,12 @@ pub fn ingest_raw_post(
         created_at: raw.created_at,
         captured_at: raw.captured_at,
         strategy: raw.extraction.strategy.as_str().to_string(),
+        first_run_id: run_id.filter(|id| !id.is_empty()).map(str::to_string),
     };
 
     let (post, inserted) = rt.store.insert_post(&new_post)?;
     if !inserted {
+        evaluate_unevaluated_recent_post(rt, &post, now)?;
         return Ok(IngestPostOutcome::DuplicateStored(post));
     }
 
@@ -154,6 +168,53 @@ pub fn ingest_raw_post(
     }
 
     Ok(IngestPostOutcome::Processed(post_current))
+}
+
+/// A post seen again may have been stored without ever being evaluated: ingestion failed after
+/// `insert_post` and the extension's retry of the chunk only finds the existing row. When such a
+/// post is a recent (24 h, like [`run_silent_backfill_24h`]) cluster head that still has its text
+/// and no live evaluation at all, evaluate it silently for the active radars of its source.
+/// Posts already evaluated by any radar version are left alone, so editing or adding a radar
+/// does not spend AI calls on re-seen posts.
+///
+/// The usual re-seen post costs one indexed lookup.
+fn evaluate_unevaluated_recent_post(
+    rt: &Arc<CoreRuntime>,
+    post: &PostRecord,
+    now: i64,
+) -> CoreResult<()> {
+    let Some(text) = post.text.as_deref() else {
+        return Ok(());
+    };
+    if !post.is_cluster_head || post.captured_at < now.saturating_sub(24 * 3_600_000) {
+        return Ok(());
+    }
+    let missing = rt
+        .store
+        .active_radars_missing_live_evaluation(&post.source_id, &post.id)?;
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let norm = normalize_text(text);
+    for rw in rt.store.list_active_radars_for_source(&post.source_id)? {
+        if !missing.contains(&rw.radar.id) {
+            continue;
+        }
+        // Schedules the silent AI batch itself when the evaluation ends up `pending_ai`.
+        evaluate_post_for_radar_sync(
+            rt,
+            post,
+            &norm,
+            &rw.radar.id,
+            &rw.radar.name,
+            &rw.radar.status,
+            &rw.radar.notify,
+            &rw.current_version,
+            EvalMode::BackfillSilent,
+            now,
+        )?;
+    }
+    Ok(())
 }
 
 /// Convert a [`RadarWithVersion`] + post list into silent 24h backfill (`02-radar-spec.md §4`).

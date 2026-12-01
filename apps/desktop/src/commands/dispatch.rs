@@ -156,6 +156,12 @@ pub async fn invoke_command_json(
             let limit: Option<usize> = parse_opt_arg(map, "limit")?;
             to_json(c.post_search(&query, source_id.as_deref(), limit.unwrap_or(30))?)
         }
+        "post_browse" => to_json(c.post_browse(parse_arg(map, "query")?)?),
+        "post_detail" => to_json(c.post_detail(&parse_arg::<String>(map, "id")?)?),
+        "post_purge_content" => to_json(c.post_purge_content(parse_arg(map, "post_ids")?)?),
+        "source_purge_content" => {
+            to_json(c.source_purge_content(&parse_arg::<String>(map, "source_id")?)?)
+        }
         "evaluation_list_rejected" => {
             let radar_id: String = parse_arg(map, "radar_id")?;
             let limit: Option<usize> = parse_opt_arg(map, "limit")?;
@@ -278,6 +284,11 @@ pub async fn invoke_command_json(
             let days: Option<u32> = parse_opt_arg(map, "unmatched_retention_days")?;
             to_json(c.data_purge(days)?)
         }
+        "data_purge_preview" => {
+            let days: Option<u32> = parse_opt_arg(map, "unmatched_retention_days")?;
+            to_json(c.data_purge_preview(days)?)
+        }
+        "data_storage_stats" => to_json(c.data_storage_stats()?),
         "data_delete_all" => {
             to_json(c.data_delete_all(&parse_arg::<String>(map, "confirm_phrase")?)?)
         }

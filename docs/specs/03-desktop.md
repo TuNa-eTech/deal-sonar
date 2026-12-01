@@ -120,11 +120,13 @@ Giao diện gọi nhân qua lệnh Tauri (yêu cầu–trả lời) và nhận s
 | Mẫu | `template_list`, `template_get` |
 | Nguồn | `source_list`, `source_follow`, `source_unfollow`, `source_set_priority`, `source_crawl_now` |
 | Tin | `lead_list` (lọc, sắp xếp, phân trang), `lead_get`, `lead_set_status`, `lead_update_field`, `lead_feedback`, `lead_export` |
-| Bài | `post_get`, `post_search`, `evaluation_list_rejected` |
+| Bài | `post_get`, `post_search`, `post_list_by_source`, `post_browse`, `post_detail`, `post_purge_content`, `source_purge_content`, `evaluation_list_rejected` |
 | Danh bạ (P1) | `contact_list`, `contact_get`, `contact_block`, `contact_note` |
 | Cài đặt | `settings_get`, `settings_set`, `ai_probe`, `ai_set_provider`, `telegram_set_token`, `telegram_test`, `daily_summary_send_test`, `chrome_connect`, `license_set` |
 | Sức khoẻ | `health_get`, `crawl_run_list`, `ai_usage_get` |
-| Dữ liệu | `data_backup`, `data_purge`, `data_delete_all` |
+| Dữ liệu | `data_backup`, `data_purge`, `data_purge_preview`, `data_storage_stats`, `data_delete_all` |
+
+`radar_preview_start` nhận thêm `post_ids` để chấm thử đúng các bài đã lưu (trong giới hạn xem thử) thay vì các bài mới nhất của nhóm; bài đã xoá nội dung bị bỏ qua. `data_purge` và `settings_set` chỉ nhận thời hạn giữ bài không khớp từ 7 đến 90 ngày (mặc định 30); `data_purge_preview` đếm trước số bài sẽ bị xoá nội dung với cùng tham số.
 
 Sự kiện đẩy lên giao diện: `lead:new`, `lead:updated`, `preview:progress`, `health:changed`, `crawl:finished`, `job:failed`.
 

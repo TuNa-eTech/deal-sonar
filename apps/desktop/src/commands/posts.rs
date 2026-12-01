@@ -1,6 +1,10 @@
-//! Post and rejected-evaluation commands (`post_*`, `evaluation_list_rejected`).
+//! Post and rejected-evaluation commands (`post_*`, `source_purge_content`,
+//! `evaluation_list_rejected`).
 
-use dealsonar_core::dto::{Post, RejectedEvaluation, SourcePostCursor, SourcePostPage};
+use dealsonar_core::dto::{
+    ManualPurgeResult, Post, PostBrowsePage, PostBrowseQuery, PostDetailView, RejectedEvaluation,
+    SourcePostCursor, SourcePostPage,
+};
 use tauri::State;
 
 use super::CommandError;
@@ -32,6 +36,38 @@ pub async fn post_search(
     Ok(state
         .core()
         .post_search(&query, source_id.as_deref(), limit.unwrap_or(30))?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn post_browse(
+    state: State<'_, DesktopState>,
+    query: PostBrowseQuery,
+) -> Result<PostBrowsePage, CommandError> {
+    Ok(state.core().post_browse(query)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn post_detail(
+    state: State<'_, DesktopState>,
+    id: String,
+) -> Result<PostDetailView, CommandError> {
+    Ok(state.core().post_detail(&id)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn post_purge_content(
+    state: State<'_, DesktopState>,
+    post_ids: Vec<String>,
+) -> Result<ManualPurgeResult, CommandError> {
+    Ok(state.core().post_purge_content(post_ids)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn source_purge_content(
+    state: State<'_, DesktopState>,
+    source_id: String,
+) -> Result<ManualPurgeResult, CommandError> {
+    Ok(state.core().source_purge_content(&source_id)?)
 }
 
 #[tauri::command(rename_all = "snake_case")]

@@ -53,6 +53,9 @@ export function useSettingsScreen({
   const [deletePhrase, setDeletePhrase] = useState("");
 
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  // Bumped after actions that change stored data so the data section reloads its storage stats.
+  const [storageVersion, setStorageVersion] = useState(0);
+  const refreshStorage = () => setStorageVersion((v) => v + 1);
 
   useEffect(() => {
     mergeSettings(settings);
@@ -155,6 +158,8 @@ export function useSettingsScreen({
     setDeletePhrase,
     banner,
     setBanner,
+    storageVersion,
+    refreshStorage,
     loadAux,
     savePatch,
     activeProvider,

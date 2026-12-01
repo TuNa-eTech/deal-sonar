@@ -1,8 +1,8 @@
 //! Health, diagnostics, data lifecycle, and the safe external URL opener.
 
 use dealsonar_core::dto::{
-    AiUsageStats, CrawlRun, DataBackupResult, DataDeleteAllResult, DataPurgeResult,
-    DiagnosticBundleResult, FirstNewsStatus, HealthStatus,
+    AiUsageStats, CrawlRun, DataBackupResult, DataDeleteAllResult, DataPurgePreview,
+    DataPurgeResult, DataStorageStats, DiagnosticBundleResult, FirstNewsStatus, HealthStatus,
 };
 use dealsonar_core::safety::AccountSafetyReport;
 use serde::{Deserialize, Serialize};
@@ -107,6 +107,21 @@ pub async fn data_purge(
     unmatched_retention_days: Option<u32>,
 ) -> Result<DataPurgeResult, CommandError> {
     Ok(state.core().data_purge(unmatched_retention_days)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn data_purge_preview(
+    state: State<'_, DesktopState>,
+    unmatched_retention_days: Option<u32>,
+) -> Result<DataPurgePreview, CommandError> {
+    Ok(state.core().data_purge_preview(unmatched_retention_days)?)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn data_storage_stats(
+    state: State<'_, DesktopState>,
+) -> Result<DataStorageStats, CommandError> {
+    Ok(state.core().data_storage_stats()?)
 }
 
 #[tauri::command(rename_all = "snake_case")]

@@ -499,6 +499,7 @@ async fn full_e2e_ipc_pipeline_telegram_feedback_and_export() {
                 created_at: Some(now - (i as i64 + 1) * 3_600_000),
                 captured_at: now - (i as i64 + 1) * 3_600_000,
                 strategy: "graphql".to_string(),
+                first_run_id: None,
             })
             .expect("insert hist post");
         service
@@ -535,6 +536,7 @@ async fn full_e2e_ipc_pipeline_telegram_feedback_and_export() {
                 created_at: Some(now - 7_200_000),
                 captured_at: now - 7_200_000,
                 strategy: "graphql".to_string(),
+                first_run_id: None,
             })
             .expect("insert clone post");
         service

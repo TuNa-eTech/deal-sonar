@@ -18,9 +18,7 @@ use dealsonar_core::dto::{LeadFilterQuery, RadarStatus};
 use dealsonar_core::{CoreConfig, CoreServiceBuilder, OsNotification, DEFAULT_CHROME_EXTENSION_ID};
 use dealsonar_protocol::native_manifest::NativeHostManifest;
 use dealsonar_protocol::{AuthorInfo, ExtractionInfo, ExtractionStrategy, RawPost};
-use dealsonar_store::models::{
-    now_ms, AuthorInput, DiscoveredSourceInput, FieldDef, MatchPolicy, NewPost, NotifyConfig,
-};
+use dealsonar_store::models::{now_ms, DiscoveredSourceInput, FieldDef, MatchPolicy, NotifyConfig};
 use dealsonar_store::{Store, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use serde_json::json;
 
@@ -58,42 +56,35 @@ fn write_previous_release_db(db: &Path, backups: &Path, now: i64) -> (String, St
         .source
         .id
         .clone();
-    let (post, _) = store
-        .insert_post(&NewPost {
-            id: None,
-            platform: "facebook".into(),
-            external_id: "old_post".into(),
-            source_id: source_id.clone(),
-            author: Some(AuthorInput {
-                external_id: Some("uid_old".into()),
-                name: "Người đăng cũ".into(),
-                is_anonymous: false,
-            }),
-            permalink: "https://www.facebook.com/groups/grp_upgrade/posts/old_post/".into(),
-            text: Some("Cần thuê căn hộ 2PN Cầu Giấy ngân sách 10 triệu".into()),
-            text_norm: Some("can thue can ho 2pn cau giay ngan sach 10 trieu".into()),
-            text_fold: Some("can thue can ho 2pn cau giay ngan sach 10 trieu".into()),
-            text_truncated: false,
-            lang: Some("vi".into()),
-            content_hash: "old-hash".into(),
-            simhash: 11,
-            attachments: None,
-            counts: None,
-            extracted_phones: Vec::new(),
-            created_at: Some(now - 86_400_000),
-            captured_at: now - 86_400_000,
-            strategy: "network".into(),
-        })
-        .expect("post");
     drop(store);
 
-    // The radar is written with the schema-0001 columns only. Going through the current store API
-    // would fail here because it also writes columns added by later migrations (e.g. `variant_of`).
+    // The post and radar are written with the schema-0001 columns only. Going through the current
+    // store API would fail here because it also writes columns added by later migrations
+    // (e.g. `posts.first_run_id`, `radars.variant_of`).
     let (radar_id, version_id) = (
         "radar-from-previous-release",
         "radar-version-from-previous-release",
     );
     let conn = rusqlite::Connection::open(db).expect("raw db");
+    let post_id = "post-from-previous-release";
+    conn.execute(
+        "INSERT INTO authors (id,platform,external_id,name,first_seen_at,last_seen_at)
+         VALUES ('author-old','facebook','uid_old','Người đăng cũ',?1,?1)",
+        rusqlite::params![now - 86_400_000],
+    )
+    .expect("author");
+    conn.execute(
+        "INSERT INTO posts (id,platform,external_id,source_id,author_id,permalink,text,text_norm,text_fold,
+                            lang,content_hash,simhash,created_at,captured_at,strategy)
+         VALUES (?1,'facebook','old_post',?2,'author-old',
+                 'https://www.facebook.com/groups/grp_upgrade/posts/old_post/',
+                 'Cần thuê căn hộ 2PN Cầu Giấy ngân sách 10 triệu',
+                 'can thue can ho 2pn cau giay ngan sach 10 trieu',
+                 'can thue can ho 2pn cau giay ngan sach 10 trieu',
+                 'vi','old-hash',11,?3,?3,'network')",
+        rusqlite::params![post_id, source_id, now - 86_400_000],
+    )
+    .expect("post");
     conn.execute(
         "INSERT INTO radars (id,name,status,template_id,current_version,notify,created_at,updated_at)
          VALUES (?1,'Khách thuê căn hộ','draft',NULL,1,?2,?3,?3)",
@@ -124,7 +115,7 @@ fn write_previous_release_db(db: &Path, backups: &Path, now: i64) -> (String, St
     conn.execute(
         "INSERT INTO evaluations (id,post_id,radar_version_id,state,decided_by,verdict,score,summary,fields,is_preview,created_at,decided_at)
          VALUES ('eval-old',?1,?2,'done','ai','match',0.9,'Khách thuê Cầu Giấy','{}',0,?3,?3)",
-        rusqlite::params![post.id, version_id, now - 86_400_000],
+        rusqlite::params![post_id, version_id, now - 86_400_000],
     )
     .expect("evaluation");
     conn.execute(
@@ -134,7 +125,7 @@ fn write_previous_release_db(db: &Path, backups: &Path, now: i64) -> (String, St
             OLD_LEAD_ID,
             radar_id,
             version_id,
-            post.id,
+            post_id,
             now - 86_400_000
         ],
     )

@@ -149,17 +149,20 @@ impl Store {
     }
 
     /// List all discovered sources with stored post count (`text IS NOT NULL`) and 24h post rate.
+    ///
+    /// Both counts are per-source correlated subqueries answered from indexes only
+    /// (`posts_retained_source` and `posts_source_time`), never a join over every post.
     pub fn source_list(&self, now_ms: i64) -> Result<Vec<SourceListItem>, StoreError> {
         let since_24h = now_ms.saturating_sub(86_400_000);
         let conn = self.lock_conn()?;
         let mut stmt = conn.prepare(
             "SELECT
                s.*,
-               COALESCE(SUM(CASE WHEN p.text IS NOT NULL THEN 1 ELSE 0 END), 0) AS stored_post_count,
-               COALESCE(SUM(CASE WHEN p.captured_at >= ?1 THEN 1 ELSE 0 END), 0) AS posts_last_24h
+               (SELECT COUNT(*) FROM posts p
+                 WHERE p.source_id = s.id AND p.text IS NOT NULL) AS stored_post_count,
+               (SELECT COUNT(*) FROM posts p
+                 WHERE p.source_id = s.id AND p.captured_at >= ?1) AS posts_last_24h
              FROM sources s
-             LEFT JOIN posts p ON p.source_id = s.id
-             GROUP BY s.id
              ORDER BY s.followed DESC, s.priority DESC, s.name ASC",
         )?;
 
@@ -366,8 +369,8 @@ impl Store {
         tx.execute(
             "INSERT INTO crawl_runs (
                id, source_id, reason, status, started_at, ended_at,
-               posts_seen, posts_new, page_loads, strategy, error
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+               posts_seen, posts_new, page_loads, strategy, error, posts_dropped
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
              ON CONFLICT(id) DO UPDATE SET
                status = excluded.status,
                ended_at = excluded.ended_at,
@@ -375,7 +378,8 @@ impl Store {
                posts_new = excluded.posts_new,
                page_loads = excluded.page_loads,
                strategy = excluded.strategy,
-               error = excluded.error",
+               error = excluded.error,
+               posts_dropped = excluded.posts_dropped",
             params![
                 run.id,
                 run.source_id,
@@ -388,6 +392,7 @@ impl Store {
                 run.page_loads,
                 run.strategy,
                 run.error,
+                run.posts_dropped,
             ],
         )?;
 
@@ -432,6 +437,7 @@ impl Store {
             page_loads: run.page_loads,
             strategy: run.strategy.clone(),
             error: run.error.clone(),
+            posts_dropped: run.posts_dropped,
         })
     }
 
@@ -457,6 +463,7 @@ impl Store {
                 page_loads: row.get("page_loads")?,
                 strategy: row.get("strategy")?,
                 error: row.get("error")?,
+                posts_dropped: row.get("posts_dropped")?,
             })
         };
 

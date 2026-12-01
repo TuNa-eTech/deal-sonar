@@ -426,6 +426,7 @@ async fn preview_summary(
                 fields: None,
                 match_policy: None,
                 source_ids: None,
+                post_ids: None,
             },
         )
         .await

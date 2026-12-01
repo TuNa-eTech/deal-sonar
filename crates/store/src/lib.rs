@@ -7,6 +7,7 @@ pub mod models;
 pub mod ops;
 pub mod posts;
 pub mod radars;
+mod retention;
 pub mod safety;
 pub mod soak;
 pub mod sources;
@@ -57,10 +58,15 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0004_radar_variants",
         sql: include_str!("../migrations/0004_radar_variants.sql"),
     },
+    Migration {
+        version: 5,
+        name: "0005_post_data_management",
+        sql: include_str!("../migrations/0005_post_data_management.sql"),
+    },
 ];
 
 /// Latest schema version supported by this binary.
-pub const LATEST_SCHEMA_VERSION: i32 = 4;
+pub const LATEST_SCHEMA_VERSION: i32 = 5;
 
 /// Maximum number of pre-migration automatic backups retained in `backups/`.
 pub const MAX_PRE_MIGRATION_BACKUPS: usize = 5;
@@ -272,116 +278,6 @@ impl Store {
             [],
         )?;
         Ok(())
-    }
-
-    /// Daily retention cleanup (`04-data-model.md §5`):
-    /// - Unmatched posts older than `unmatched_retention_days`: null out `text`, `text_norm`,
-    ///   `text_fold`, `attachments`, `extracted_phones`, record `purged_at = now_ms`, while
-    ///   preserving `content_hash` and `simhash` for deduplication.
-    /// - Evaluations of purged posts: scrub `summary`, `reason`, `fields` while keeping row.
-    /// - `crawl_runs` & `ai_calls` older than 90 days: delete rows.
-    /// - Completed `jobs` & sent/dropped `outbox` older than 14 days: delete rows.
-    /// - Authors with no remaining posts keeping content: delete rows.
-    pub fn purge_expired(
-        &self,
-        now_ms: i64,
-        unmatched_retention_days: u32,
-    ) -> Result<PurgeReport, StoreError> {
-        const DAY_MS: i64 = 86_400_000;
-        let post_cutoff = now_ms.saturating_sub(i64::from(unmatched_retention_days) * DAY_MS);
-        let cutoff_90d = now_ms.saturating_sub(90 * DAY_MS);
-        let cutoff_14d = now_ms.saturating_sub(14 * DAY_MS);
-
-        let mut conn = self.lock_conn()?;
-        let tx = conn.transaction()?;
-
-        let posts_purged = tx.execute(
-            "UPDATE posts
-             SET text = NULL,
-                 text_norm = NULL,
-                 text_fold = NULL,
-                 attachments = NULL,
-                 extracted_phones = NULL,
-                 purged_at = ?1
-             WHERE purged_at IS NULL
-               AND captured_at < ?2
-               AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.post_id = posts.id)",
-            params![now_ms, post_cutoff],
-        )?;
-
-        let evaluations_scrubbed = tx.execute(
-            "UPDATE evaluations
-             SET summary = NULL,
-                 reason = NULL,
-                 fields = NULL
-             WHERE post_id IN (SELECT id FROM posts WHERE purged_at IS NOT NULL)
-               AND (summary IS NOT NULL OR reason IS NOT NULL OR fields IS NOT NULL)",
-            [],
-        )?;
-
-        let crawl_runs_deleted = tx.execute(
-            "DELETE FROM crawl_runs WHERE started_at < ?1",
-            params![cutoff_90d],
-        )?;
-
-        tx.execute(
-            "UPDATE evaluations
-             SET ai_call_id = NULL
-             WHERE ai_call_id IN (SELECT id FROM ai_calls WHERE created_at < ?1)",
-            params![cutoff_90d],
-        )?;
-
-        let ai_calls_deleted = tx.execute(
-            "DELETE FROM ai_calls WHERE created_at < ?1",
-            params![cutoff_90d],
-        )?;
-
-        let jobs_deleted = tx.execute(
-            "DELETE FROM jobs WHERE state IN ('done', 'failed') AND created_at < ?1",
-            params![cutoff_14d],
-        )?;
-
-        let outbox_deleted = tx.execute(
-            "DELETE FROM outbox
-             WHERE state IN ('sent', 'dropped')
-               AND COALESCE(sent_at, created_at) < ?1",
-            params![cutoff_14d],
-        )?;
-
-        // Detach purged posts from authors that no longer have any content-bearing posts,
-        // then remove those orphan author rows.
-        tx.execute(
-            "UPDATE posts
-             SET author_id = NULL
-             WHERE author_id IS NOT NULL
-               AND text IS NULL
-               AND NOT EXISTS (
-                 SELECT 1 FROM posts p2
-                 WHERE p2.author_id = posts.author_id AND p2.text IS NOT NULL
-               )",
-            [],
-        )?;
-
-        let authors_deleted = tx.execute(
-            "DELETE FROM authors
-             WHERE NOT EXISTS (
-               SELECT 1 FROM posts p
-               WHERE p.author_id = authors.id AND p.text IS NOT NULL
-             )",
-            [],
-        )?;
-
-        tx.commit()?;
-
-        Ok(PurgeReport {
-            posts_purged,
-            evaluations_scrubbed,
-            crawl_runs_deleted,
-            ai_calls_deleted,
-            jobs_deleted,
-            outbox_deleted,
-            authors_deleted,
-        })
     }
 
     /// Delete all user data in the database and remove stored backups in `backup_dir` (`04-data-model.md §5`).

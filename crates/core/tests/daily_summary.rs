@@ -346,6 +346,7 @@ async fn summary_text_reports_the_days_reads_matches_and_problems() {
             page_loads: 1,
             strategy: None,
             error: None,
+            posts_dropped: 0,
         })
         .unwrap();
     let radar = store
@@ -391,6 +392,7 @@ async fn summary_text_reports_the_days_reads_matches_and_problems() {
             created_at: Some(t),
             captured_at: t,
             strategy: "network".to_string(),
+            first_run_id: None,
         })
         .unwrap();
     let evaluation = store
@@ -495,6 +497,7 @@ async fn scanning_with_no_new_posts_is_not_reported_as_unread() {
                 page_loads: 1,
                 strategy: None,
                 error: None,
+                posts_dropped: 0,
             })
             .unwrap();
     }
