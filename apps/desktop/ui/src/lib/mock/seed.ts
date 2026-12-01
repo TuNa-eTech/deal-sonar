@@ -22,6 +22,7 @@ import type {
   PreviewItem,
   PlanTier,
   FieldDef,
+  PostEvaluationView,
   RadarComparison,
 } from "../../types/ipc";
 import tplBdsKhachThue from "../../../../templates/bds.khach-thue.json";
@@ -31,6 +32,19 @@ export interface MockCommandCall {
   args: Record<string, unknown>;
   ts: number;
 }
+
+/** Post fields the real store keeps but the `Post` DTO does not expose. */
+export interface MockPostExtra {
+  attachment_count: number;
+  dup_cluster_id: string | null;
+  /** `false` for a copy inside a duplicate cluster. */
+  is_cluster_head: boolean;
+}
+
+/** A live (non-preview) evaluation row; lead link and radar name are joined on read. */
+export type MockEvaluation = Omit<PostEvaluationView, "radar_name" | "lead_id" | "lead_status"> & {
+  post_id: string;
+};
 
 export interface MockState {
   settings: Settings;
@@ -44,6 +58,8 @@ export interface MockState {
   pendingVersions: Record<string, RadarVersion>;
   rulesets: Ruleset[];
   posts: Post[];
+  postExtras: Record<string, MockPostExtra>;
+  evaluations: MockEvaluation[];
   leads: Lead[];
   leadEvents: Record<string, LeadEvent[]>;
   rejectedEvaluations: RejectedEvaluation[];
@@ -506,6 +522,95 @@ export function createInitialState(): MockState {
     },
   ];
 
+  const postPendingId = "01JCF600000000000000000006";
+  const postDupCopyId = "01JCF600000000000000000007";
+  const postNotEvalId = "01JCF600000000000000000008";
+  const postAiFailedId = "01JCF600000000000000000009";
+  const postPurgedId = "01JCF600000000000000000010";
+  const rawPost = (over: Partial<Post> & Pick<Post, "id" | "source_id" | "source_name">): Post => ({
+    platform: "facebook",
+    external_id: over.id,
+    author_id: null,
+    author_name: "Ẩn danh",
+    permalink: `https://www.facebook.com/groups/mock/posts/${over.id}/`,
+    text: "",
+    text_truncated: false,
+    lang: "vi",
+    created_at: null,
+    captured_at: now,
+    strategy: "network",
+    purged_at: null,
+    ...over,
+  });
+  posts.push(
+    // Waiting for AI; Facebook gave no publish time and the text was cut at "Xem thêm".
+    rawPost({
+      id: postPendingId,
+      source_id: src1Id,
+      source_name: "Hội Thuê Nhà & Chung Cư Cầu Giấy - Mỹ Đình",
+      author_id: "author-6",
+      author_name: "Đặng Thị Mai",
+      permalink: "https://www.facebook.com/groups/thuenhacaugiay/posts/98765432106/",
+      text: "Nhà mình 4 người cần tìm thuê nhà nguyên căn hoặc căn hộ 3PN gần trường Nguyễn Siêu, Cầu Giấy, có chỗ để 2 xe máy, ngân sách khoảng 18-20 triệu…",
+      text_truncated: true,
+      created_at: null,
+      captured_at: now - 3 * 60_000,
+      strategy: "dom",
+    }),
+    // A copy of post 1 posted in a second group: kept as a duplicate.
+    rawPost({
+      ...posts[0]!,
+      id: postDupCopyId,
+      external_id: "98765439999",
+      source_id: src2Id,
+      source_name: "Nhà Đất Chính Chủ Hà Nội (Không Trung Gian)",
+      permalink: "https://www.facebook.com/groups/chinhchuhanoi247/posts/98765439999/",
+      created_at: now - 7 * 60_000,
+      captured_at: now - 5 * 60_000,
+    }),
+    // A group whose only radar is paused: nothing evaluated it.
+    rawPost({
+      id: postNotEvalId,
+      source_id: src5Id,
+      source_name: "Chợ Xe Máy Cũ Hà Nội",
+      author_id: "author-8",
+      author_name: "Bùi Văn Long",
+      permalink: "https://www.facebook.com/groups/xemaycuhanoi/posts/98765432108/",
+      text: "Cần bán Honda Vision 2021 chính chủ, đi 12.000km, giá 27 triệu có thương lượng. Xem xe ở Thanh Xuân.",
+      created_at: now - 4 * 3_600_000,
+      captured_at: now - 3 * 3_600_000,
+    }),
+    rawPost({
+      id: postAiFailedId,
+      source_id: src3Id,
+      source_name: "Tìm Thợ Sửa Điện Nước - Điều Hoà Hà Nội",
+      author_id: "author-9",
+      author_name: "Hoàng Minh Đức",
+      permalink: "https://www.facebook.com/groups/thosuadienuoc/posts/98765432109/",
+      text: "Điều hoà nhà mình chảy nước và kêu to, cần thợ qua kiểm tra ở Hoàng Mai trong chiều nay.",
+      created_at: now - 26 * 3_600_000,
+      captured_at: now - 25 * 3_600_000,
+      strategy: "embedded",
+    }),
+    // Content removed after the retention period: never listed, still known for dedup.
+    rawPost({
+      id: postPurgedId,
+      source_id: src1Id,
+      source_name: "Hội Thuê Nhà & Chung Cư Cầu Giấy - Mỹ Đình",
+      author_name: "Ngô Thanh Hương",
+      text: null,
+      created_at: now - 40 * 86_400_000,
+      captured_at: now - 40 * 86_400_000,
+      purged_at: now - 10 * 86_400_000,
+    })
+  );
+  const postExtras: Record<string, MockPostExtra> = {
+    [post1Id]: { attachment_count: 0, dup_cluster_id: "cluster-1", is_cluster_head: true },
+    [post2Id]: { attachment_count: 3, dup_cluster_id: null, is_cluster_head: true },
+    [postPendingId]: { attachment_count: 2, dup_cluster_id: null, is_cluster_head: true },
+    [postDupCopyId]: { attachment_count: 0, dup_cluster_id: "cluster-1", is_cluster_head: false },
+  };
+
   const lead1Id = "01JCF700000000000000000001";
   const lead2Id = "01JCF700000000000000000002";
   const lead3Id = "01JCF700000000000000000003";
@@ -716,6 +821,89 @@ export function createInitialState(): MockState {
     },
   ];
 
+  const evaluations: MockEvaluation[] = [
+    ...leads.map((lead): MockEvaluation => ({
+      evaluation_id: lead.evaluation_id,
+      post_id: lead.post_id,
+      radar_id: lead.radar_id,
+      radar_version_id: lead.radar_version_id,
+      radar_version: lead.radar_version,
+      state: "done",
+      decided_by: lead.decided_by,
+      verdict: "match",
+      reject_reason: null,
+      score: lead.score,
+      reason: lead.reason,
+      summary: lead.summary,
+      created_at: lead.created_at,
+      decided_at: lead.created_at,
+    })),
+    ...rejectedEvaluations.map((ev): MockEvaluation => ({
+      evaluation_id: ev.evaluation_id,
+      post_id: ev.post_id,
+      radar_id: ev.radar_id,
+      radar_version_id: ev.radar_version_id,
+      radar_version: 1,
+      state: "done",
+      decided_by: ev.decided_by,
+      verdict: "no_match",
+      reject_reason: ev.reject_reason,
+      score: ev.score,
+      reason: ev.reason,
+      summary: null,
+      created_at: ev.captured_at,
+      decided_at: ev.captured_at,
+    })),
+    {
+      evaluation_id: "01JCF800000000000000000093",
+      post_id: postPendingId,
+      radar_id: radar1Id,
+      radar_version_id: rv1Id,
+      radar_version: 1,
+      state: "pending_ai",
+      decided_by: null,
+      verdict: null,
+      reject_reason: null,
+      score: null,
+      reason: null,
+      summary: null,
+      created_at: now - 3 * 60_000,
+      decided_at: null,
+    },
+    {
+      evaluation_id: "01JCF800000000000000000094",
+      post_id: postDupCopyId,
+      radar_id: radar1Id,
+      radar_version_id: rv1Id,
+      radar_version: 1,
+      state: "done",
+      decided_by: "dedup",
+      verdict: "no_match",
+      reject_reason: "duplicate",
+      score: null,
+      reason: "Cùng nội dung với bài đã thu ở group Hội Thuê Nhà & Chung Cư Cầu Giấy - Mỹ Đình.",
+      summary: null,
+      created_at: now - 5 * 60_000,
+      decided_at: now - 5 * 60_000,
+    },
+    {
+      evaluation_id: "01JCF800000000000000000095",
+      post_id: postAiFailedId,
+      radar_id: radar2Id,
+      radar_version_id: rv2Id,
+      radar_version: 1,
+      state: "ai_failed",
+      decided_by: null,
+      verdict: null,
+      reject_reason: null,
+      score: null,
+      reason: "AI không trả lời sau 3 lần thử.",
+      summary: null,
+      created_at: now - 25 * 3_600_000,
+      decided_at: null,
+    },
+  ];
+
   const contacts: Contact[] = [
     {
       id: "01JCFA00000000000000000001",
@@ -776,6 +964,7 @@ export function createInitialState(): MockState {
       page_loads: 1,
       strategy: "network",
       error: null,
+      posts_dropped: 0,
     },
     {
       id: "01JCFC00000000000000000002",
@@ -790,6 +979,7 @@ export function createInitialState(): MockState {
       page_loads: 1,
       strategy: "network",
       error: null,
+      posts_dropped: 0,
     },
   ];
 
@@ -1008,6 +1198,8 @@ export function createInitialState(): MockState {
     pendingVersions: {},
     rulesets,
     posts,
+    postExtras,
+    evaluations,
     leads,
     leadEvents: {
       [lead1Id]: [

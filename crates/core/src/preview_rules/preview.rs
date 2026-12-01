@@ -12,7 +12,9 @@ struct SavedDraftPreview {
 
 /// Start an interactive streaming preview run (`02-radar-spec.md §5`, `05-pipeline-rules.md §10`).
 ///
-/// - Selects up to `config.preview_max_posts` (`50`) recent stored posts across `source_ids`.
+/// - Selects up to `config.preview_max_posts` (`50`) recent stored posts across `source_ids`, or
+///   exactly the retained posts in `post_ids` when given (then `source_ids` is ignored, no crawl
+///   is requested, and ids not previewed are reported in `skipped_post_ids`).
 /// - If `< config.preview_min_posts_before_crawl` (`20`) posts exist and an extension is connected,
 ///   sends `crawl.request(reason = "preview", max_posts = 25)` to fetch live group posts.
 /// - Runs T3–T4 (skipping T2 dedup so user sees duplicates too) + T5 AI in batches (default `3` posts),
@@ -69,35 +71,45 @@ pub async fn start_radar_preview(
     validate_store_match_policy(&effective_ver.match_policy, &effective_ver.fields)?;
     let effective_ver = rt.store.radar_preview_snapshot(&effective_ver)?;
 
-    let source_ids = input
-        .source_ids
-        .clone()
-        .unwrap_or_else(|| rw.source_ids.clone());
+    // Explicit posts replace the "newest posts of the chosen groups" selection entirely.
+    let explicit_posts = input.post_ids.as_ref().filter(|ids| !ids.is_empty());
+    let (posts, source_ids, skipped_post_ids) = match explicit_posts {
+        Some(post_ids) => select_explicit_posts(rt, post_ids)?,
+        None => {
+            let source_ids = input
+                .source_ids
+                .clone()
+                .unwrap_or_else(|| rw.source_ids.clone());
+            if source_ids.is_empty() {
+                return Err(CoreError::Validation(
+                    "Hãy chọn ít nhất một group nguồn.".into(),
+                ));
+            }
+            for id in &source_ids {
+                if rt.store.source_get(id)?.is_none() {
+                    return Err(CoreError::NotFound {
+                        entity: "source",
+                        id: id.clone(),
+                    });
+                }
+            }
+            let posts = rt
+                .store
+                .list_recent_posts_for_sources(&source_ids, rt.config.preview_max_posts)?;
+            (posts, source_ids, Vec::new())
+        }
+    };
+    let explicit = explicit_posts.is_some();
     let mut sorted_sources = source_ids.clone();
     sorted_sources.sort();
     let mut saved_sources = rw.source_ids.clone();
     saved_sources.sort();
-    let saved_draft = rw.radar.status == "draft"
+    // A hand-picked set of posts is never kept as the draft's saved preview.
+    let saved_draft = !explicit
+        && rw.radar.status == "draft"
         && effective_ver.id == rw.current_version.id
         && sorted_sources == saved_sources;
     let saved_preview_key = format!("radar.saved_preview.{}", rw.radar.id);
-
-    if source_ids.is_empty() {
-        return Err(CoreError::Validation(
-            "Hãy chọn ít nhất một group nguồn.".into(),
-        ));
-    }
-    for id in &source_ids {
-        if rt.store.source_get(id)?.is_none() {
-            return Err(CoreError::NotFound {
-                entity: "source",
-                id: id.clone(),
-            });
-        }
-    }
-    let posts = rt
-        .store
-        .list_recent_posts_for_sources(&source_ids, rt.config.preview_max_posts)?;
 
     let preview_id = new_ulid();
     let initial_status = if posts.is_empty() {
@@ -118,6 +130,7 @@ pub async fn start_radar_preview(
         items: Vec::new(),
         warnings: Vec::new(),
         error: None,
+        skipped_post_ids,
     };
 
     // Reserve atomically before any asynchronous work; a second start must never
@@ -161,7 +174,8 @@ pub async fn start_radar_preview(
                 .cleanup_preview_evaluations(Some(&effective_ver.id), None)?;
             let mut posts = posts;
             // If fewer than 20 posts are stored locally, request an immediate preview crawl from connected Chrome
-            if posts.len() < rt.config.preview_min_posts_before_crawl {
+            // (not for hand-picked posts: new posts would not be part of the selection).
+            if !explicit && posts.len() < rt.config.preview_min_posts_before_crawl {
                 for sid in &source_ids {
                     if let Some(src) = rt.store.source_get(sid)? {
                         let env = Envelope::new(Body::CrawlRequest {
@@ -181,7 +195,7 @@ pub async fn start_radar_preview(
 
             // Empty local datasets wait briefly for the requested crawl. Never
             // claim a successful zero-result evaluation while crawling is pending.
-            if posts.is_empty() && rt.ipc_hub.is_any_connected() {
+            if !explicit && posts.is_empty() && rt.ipc_hub.is_any_connected() {
                 for _ in 0..60 {
                     tokio::time::sleep(Duration::from_millis(500)).await;
                     posts = rt
@@ -234,6 +248,45 @@ pub async fn start_radar_preview(
             .remove(&running_id);
     });
     Ok(initial)
+}
+
+/// The retained posts among `post_ids` (first occurrence order, at most `preview_max_posts`),
+/// the groups they come from, and the requested ids that were not selected.
+fn select_explicit_posts(
+    rt: &CoreRuntime,
+    post_ids: &[String],
+) -> CoreResult<(
+    Vec<dealsonar_store::models::PostRecord>,
+    Vec<String>,
+    Vec<String>,
+)> {
+    let mut seen = std::collections::HashSet::new();
+    let unique: Vec<String> = post_ids
+        .iter()
+        .filter(|id| seen.insert(id.as_str()))
+        .cloned()
+        .collect();
+    let posts = rt.store.list_posts_by_ids(&unique)?;
+    let found: std::collections::HashSet<&str> = posts.iter().map(|p| p.id.as_str()).collect();
+    let mut skipped: Vec<String> = unique
+        .iter()
+        .filter(|id| !found.contains(id.as_str()))
+        .cloned()
+        .collect();
+    let mut posts = posts;
+    if posts.len() > rt.config.preview_max_posts {
+        skipped.extend(posts.drain(rt.config.preview_max_posts..).map(|p| p.id));
+    }
+    if posts.is_empty() {
+        return Err(CoreError::Validation(
+            "Không còn bài nào trong danh sách để xem thử (bài đã bị xoá nội dung hoặc không tồn tại)."
+                .into(),
+        ));
+    }
+    let mut source_ids: Vec<String> = posts.iter().map(|p| p.source_id.clone()).collect();
+    source_ids.sort();
+    source_ids.dedup();
+    Ok((posts, source_ids, skipped))
 }
 
 pub async fn cancel_radar_preview(
@@ -668,6 +721,7 @@ pub fn get_radar_preview(
         items,
         warnings,
         error: incomplete.then(|| "Phiên xem thử bị gián đoạn. Hãy chạy lại.".into()),
+        skipped_post_ids: Vec::new(),
     })
 }
 

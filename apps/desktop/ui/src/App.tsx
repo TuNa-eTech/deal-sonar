@@ -20,6 +20,7 @@ import { InboxScreen } from "./screens/InboxScreen";
 import { LeadTableScreen } from "./screens/LeadTableScreen";
 import { RadarsScreen } from "./screens/RadarsScreen";
 import { SourcesScreen } from "./screens/SourcesScreen";
+import { PostsScreen } from "./screens/PostsScreen";
 import { ContactsScreen } from "./screens/ContactsScreen";
 import { HealthScreen } from "./screens/HealthScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -31,6 +32,7 @@ export type ScreenKey =
   | "contacts"
   | "radars"
   | "sources"
+  | "posts"
   | "settings"
   | "health";
 
@@ -56,6 +58,7 @@ const AREAS: Record<AreaKey, { label: string; icon: string; screens: Array<{ key
     screens: [
       { key: "radars", label: "Radar" },
       { key: "sources", label: "Group" },
+      { key: "posts", label: "Bài đã thu" },
     ],
   },
   system: {
@@ -452,6 +455,16 @@ export const App: React.FC = () => {
               sources={sources}
               license={license}
               onChanged={() => void loadCoreData()}
+            />
+          )}
+
+          {screen === "posts" && (
+            <PostsScreen
+              sources={sources}
+              radars={radars}
+              settings={settings}
+              refreshToken={refreshToken}
+              onLeadChanged={() => void loadCoreData()}
             />
           )}
 

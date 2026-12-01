@@ -169,7 +169,7 @@ Nhiều profile Chrome nghĩa là nhiều tài khoản Facebook. Desktop chấp 
 - Nội dung bài là dữ liệu không tin cậy: không bao giờ được thực thi, và khi đưa cho AI thì CLI chạy với mọi công cụ bị tắt ([AI bridge §6](../specs/06-ai-bridge.md#6-bảo-mật)).
 - Token Telegram nằm trong kho khoá hệ điều hành, không nằm trong SQLite hay file cấu hình.
 
-**Riêng tư.** Dữ liệu không rời máy trừ hai luồng ở §2. Bài không khớp bị xoá nội dung sau 30 ngày. Không thu danh sách thành viên, không đọc trang cá nhân.
+**Riêng tư.** Dữ liệu không rời máy trừ hai luồng ở §2. Bài không khớp bị xoá nội dung sau thời hạn giữ, mặc định 30 ngày (chỉnh 7–90). Không thu danh sách thành viên, không đọc trang cá nhân.
 
 **Khả năng chịu lỗi.** Giao nhận ít nhất một lần giữa extension và desktop, bất biến theo `(platform, post_id)`. Mọi việc dài (gọi AI, gửi thông báo) là hàng đợi bền trong SQLite, chạy lại được sau khi app tắt đột ngột.
 

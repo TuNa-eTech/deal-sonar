@@ -518,6 +518,32 @@ impl Store {
         Ok(out)
     }
 
+    /// Ids of `active` radars watching `source_id` when `post_id` has no live
+    /// (`is_preview = 0`) evaluation at all, i.e. ingest stored the post but never evaluated it.
+    /// A post evaluated by any radar version returns nothing, so editing or adding a radar does
+    /// not re-evaluate re-seen posts. Index lookups only (radar PK,
+    /// `radar_versions (radar_id, version)`, `evaluations (post_id, radar_version_id, is_preview)`).
+    pub fn active_radars_missing_live_evaluation(
+        &self,
+        source_id: &str,
+        post_id: &str,
+    ) -> Result<Vec<String>, StoreError> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT r.id
+             FROM radar_sources rs
+             JOIN radars r ON r.id = rs.radar_id
+             JOIN radar_versions rv ON rv.radar_id = r.id AND rv.version = r.current_version
+             WHERE rs.source_id = ?1 AND r.status = 'active'
+               AND NOT EXISTS (
+                 SELECT 1 FROM evaluations e
+                 WHERE e.post_id = ?2 AND e.is_preview = 0
+               )",
+        )?;
+        let rows = stmt.query_map(params![source_id, post_id], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     /// Count active radars (for license check: max 2 on Cá nhân plan).
     pub fn count_active_radars(&self) -> Result<i64, StoreError> {
         let conn = self.lock_conn()?;

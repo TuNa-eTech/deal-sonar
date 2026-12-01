@@ -60,13 +60,13 @@ impl Store {
                text, text_norm, text_fold, text_truncated, lang,
                content_hash, simhash, simhash_b0, simhash_b1, simhash_b2, simhash_b3,
                dup_cluster_id, is_cluster_head, attachments, counts, extracted_phones,
-               created_at, captured_at, strategy, purged_at
+               created_at, captured_at, strategy, purged_at, first_run_id
              ) VALUES (
                ?1, ?2, ?3, ?4, ?5, ?6,
                ?7, ?8, ?9, ?10, ?11,
                ?12, ?13, ?14, ?15, ?16, ?17,
                NULL, 1, ?18, ?19, ?20,
-               ?21, ?22, ?23, NULL
+               ?21, ?22, ?23, NULL, ?24
              )",
             params![
                 post_id,
@@ -92,6 +92,7 @@ impl Store {
                 input.created_at,
                 input.captured_at,
                 input.strategy,
+                input.first_run_id,
             ],
         )?;
 

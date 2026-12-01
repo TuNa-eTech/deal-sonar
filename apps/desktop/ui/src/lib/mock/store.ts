@@ -22,9 +22,11 @@ export function resetMockBackend(overrides?: {
     state.radars = [];
     state.radarVersions = [];
     state.leads = [];
+    state.evaluations = [];
   }
   if (overrides?.emptyLeads) {
     state.leads = [];
+    state.evaluations = state.evaluations.filter((e) => e.verdict !== "match");
   }
   if (overrides?.plan) {
     state.license.plan = overrides.plan;

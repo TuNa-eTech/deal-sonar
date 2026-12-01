@@ -50,9 +50,10 @@ Thanh bên trái cố định. Thứ tự phản ánh tần suất dùng.
 | **Bảng tin** | Chọn một radar, hiện bảng với cột là các trường của radar đó | Lọc theo trường, sắp xếp, tìm toàn văn, xuất file |
 | **Radar** | Danh sách radar với trạng thái, số tin 24 giờ, tỉ lệ sai | Tạo, sửa, tạm dừng, lưu trữ, xem thử lại |
 | **Nguồn** | Danh sách group, lần quét cuối, số bài mỗi ngày, lỗi | Thêm, bỏ, quét ngay, đặt ưu tiên |
+| **Bài đã thu** | Nằm trong khu Radar, cạnh Group. Các bài gốc còn lưu nội dung, lọc theo group, thời gian, trạng thái, radar và tìm toàn văn. Mỗi bài có trạng thái: đã thành tin, chờ AI, AI lỗi, trùng, bị loại, chưa chấm. Chi tiết bài cho biết từng Radar đã chấm bài ra sao | Mở trên Facebook; chấm thử với Radar (không tạo tin, không gửi thông báo); đánh dấu bỏ sót; xoá nội dung một bài hoặc cả group (bài đã thành tin được giữ) |
 | **Danh bạ** (P1) | Người đăng và SĐT đã gặp, gộp theo SĐT | Xem lịch sử tin, chặn, ghi chú |
-| **Sức khoẻ** | Bốn đèn: extension, Facebook, AI, Telegram; nhật ký quét; mức dùng AI | Chạy lại kiểm tra, xem lỗi |
-| **Cài đặt** | AI, Telegram, tần suất quét, giờ hoạt động, dữ liệu, bản quyền | |
+| **Sức khoẻ** | Bốn đèn: extension, Facebook, AI, Telegram; nhật ký quét (kể cả số bài tiện ích phải bỏ khi hàng đợi đầy); mức dùng AI | Chạy lại kiểm tra, xem lỗi |
+| **Cài đặt** | AI, Telegram, tần suất quét, giờ hoạt động, dữ liệu, bản quyền. Mục Dữ liệu hiện số bài còn nội dung, số bài đã xoá nội dung (giữ mã để lọc trùng), số bài giữ lại vì đã thành tin, dung lượng cơ sở dữ liệu và ngày của bài cũ nhất còn nội dung | Dọn bài hết hạn ngay theo thời hạn đã lưu (7–90 ngày, mặc định 30): app đếm trước số bài sẽ bị xoá nội dung và hỏi xác nhận, vì không thể hoàn tác; bài đã thành tin và bài còn chờ AI được giữ |
 
 ### 3.1 Chi tiết một tin
 

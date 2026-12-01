@@ -22,7 +22,7 @@ import { removeVietnameseDiacritics } from "../../format";
 import type { MockCommandTable } from "./types";
 import { emitMockEvent } from "../events";
 import { nextId } from "../ids";
-import { buildPreviewWarnings, generatePreviewItemsForRadar } from "../preview";
+import { buildPreviewWarnings, generatePreviewItemsForPosts, generatePreviewItemsForRadar } from "../preview";
 import { state } from "../store";
 import { TEMPLATES } from "../templates";
 
@@ -498,6 +498,10 @@ export const radarCommands: MockCommandTable = {
       effectiveDesc,
       effectiveFields
     );
+    const explicit = input.post_ids?.length
+      ? generatePreviewItemsForPosts(input.radar_id, input.post_ids)
+      : null;
+    if (explicit) allItems.splice(0, allItems.length, ...explicit.items);
     const previewId = nextId("01JCFD");
     const firstBatch: PreviewItem[] = [];
     const secondBatch = allItems;
@@ -507,13 +511,14 @@ export const radarCommands: MockCommandTable = {
       radar_id: input.radar_id,
       radar_version:
         detail.pending_version_data?.version ?? detail.current_version_data.version,
-      source_ids: input.source_ids ?? detail.radar.source_ids,
+      source_ids: explicit ? [] : input.source_ids ?? detail.radar.source_ids,
       status: secondBatch.length > 0 ? "evaluating" : "done",
       total_posts: allItems.length,
       evaluated_posts: firstBatch.length,
       items: firstBatch,
       warnings: secondBatch.length === 0 ? buildPreviewWarnings(effectiveFields, allItems) : [],
       error: null,
+      ...(explicit?.skipped.length ? { skipped_post_ids: explicit.skipped } : {}),
     };
     state.previews[input.radar_id] = initialState;
 

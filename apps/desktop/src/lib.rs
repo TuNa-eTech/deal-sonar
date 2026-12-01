@@ -2,7 +2,7 @@
 //!
 //! Wires single-instance lock, structured rotating file logs, `CoreService` lifecycle,
 //! Chrome Native Host auto-refresh, OS notifications, autostart sync, Vietnamese system tray,
-//! hide-on-close window behavior, strict external URL opener, all 54+ Tauri IPC commands,
+//! hide-on-close window behavior, strict external URL opener, all 76 Tauri IPC commands,
 //! and real-time push events (`lead:new`, `lead:updated`, `preview:progress`,
 //! `health:changed`, `crawl:finished`, `job:failed`).
 
@@ -220,6 +220,10 @@ pub fn run() {
             commands::post_get,
             commands::post_list_by_source,
             commands::post_search,
+            commands::post_browse,
+            commands::post_detail,
+            commands::post_purge_content,
+            commands::source_purge_content,
             commands::evaluation_list_rejected,
             commands::contact_list,
             commands::contact_get,
@@ -256,6 +260,8 @@ pub fn run() {
             commands::backup_pick_file,
             commands::workspace_action,
             commands::data_purge,
+            commands::data_purge_preview,
+            commands::data_storage_stats,
             commands::data_delete_all,
             commands::open_external_url,
         ]);

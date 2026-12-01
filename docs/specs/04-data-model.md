@@ -58,7 +58,8 @@ CREATE TABLE crawl_runs (
   posts_new   INTEGER NOT NULL DEFAULT 0,
   page_loads  INTEGER NOT NULL DEFAULT 0,
   strategy    TEXT,
-  error       TEXT
+  error       TEXT,
+  posts_dropped INTEGER NOT NULL DEFAULT 0  -- số bài extension báo đã bỏ (`crawl.report.dropped_posts`)
 );
 CREATE INDEX crawl_runs_source_time ON crawl_runs(source_id, started_at DESC);
 ```
@@ -99,12 +100,16 @@ CREATE TABLE posts (
   created_at     INTEGER,                   -- giờ đăng; có thể thiếu
   captured_at    INTEGER NOT NULL,
   strategy       TEXT NOT NULL,
-  purged_at      INTEGER,
+  purged_at      INTEGER,                   -- lúc nội dung bị xoá (hết hạn hoặc "Xoá nội dung")
+  first_run_id   TEXT,                      -- run_id của lần quét đầu tiên mang bài về; không là khoá ngoại vì crawl_runs bị xoá sau 90 ngày
   UNIQUE (platform, external_id)
 );
 CREATE INDEX posts_source_time ON posts(source_id, captured_at DESC);
 CREATE INDEX posts_hash ON posts(content_hash);
 CREATE INDEX posts_cluster ON posts(dup_cluster_id);
+-- Bài còn giữ nội dung: duyệt bài mới nhất, đếm bài đang giữ theo nguồn
+CREATE INDEX posts_retained_captured ON posts(captured_at DESC, id DESC) WHERE text IS NOT NULL;
+CREATE INDEX posts_retained_source ON posts(source_id, captured_at DESC, id DESC) WHERE text IS NOT NULL;
 
 CREATE TABLE dup_clusters (
   id           TEXT PRIMARY KEY,
@@ -196,12 +201,14 @@ CREATE TABLE evaluations (
   UNIQUE (post_id, radar_version_id, is_preview)
 );
 CREATE INDEX evaluations_pending ON evaluations(state, radar_version_id) WHERE state = 'pending_ai';
+-- Xoá ai_calls cũ đặt ai_call_id = NULL (ON DELETE SET NULL); thiếu chỉ mục này mỗi dòng xoá quét cả bảng
+CREATE INDEX evaluations_ai_call ON evaluations(ai_call_id);
 
 CREATE TABLE leads (
   id               TEXT PRIMARY KEY,
   radar_id         TEXT NOT NULL REFERENCES radars(id),
   radar_version_id TEXT NOT NULL REFERENCES radar_versions(id),
-  post_id          TEXT NOT NULL REFERENCES posts(id),
+  post_id          TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,  -- vì vậy không bao giờ xoá cứng bài
   evaluation_id    TEXT NOT NULL REFERENCES evaluations(id),
   contact_id       TEXT REFERENCES contacts(id),
   status           TEXT NOT NULL DEFAULT 'new',
@@ -219,6 +226,7 @@ CREATE TABLE leads (
 );
 CREATE INDEX leads_radar_time ON leads(radar_id, created_at DESC);
 CREATE INDEX leads_status ON leads(status, created_at DESC);
+CREATE INDEX leads_post ON leads(post_id);   -- "bài này đã thành tin chưa?"
 
 CREATE VIRTUAL TABLE leads_fts USING fts5(
   summary, note, content='leads', content_rowid='rowid',
@@ -377,12 +385,17 @@ Công việc `purge_expired` chạy hằng ngày.
 | Dữ liệu | Giữ bao lâu | Khi hết hạn |
 |---|---|---|
 | Bài có tin gắn với nó | Tới khi người dùng xoá tin | |
-| Bài không khớp radar nào | 30 ngày (D-6, chỉnh được 7–90) | Đặt `text`, `text_norm`, `text_fold`, `attachments` thành NULL; giữ `content_hash`, `simhash` để còn lọc trùng; ghi `purged_at` |
-| Đánh giá của bài đã dọn | Giữ dòng, xoá `summary`, `reason`, `fields` | |
+| Bài không khớp radar nào | Mặc định 30 ngày (D-6), chỉnh được 7–90; giá trị ngoài khoảng bị từ chối khi lưu, giá trị cũ đã lưu ngoài khoảng được dùng như 7 hoặc 90 | Đặt `text`, `text_norm`, `text_fold`, `attachments`, `extracted_phones` thành NULL; giữ `content_hash`, `simhash` để còn lọc trùng; ghi `purged_at` |
+| Bài còn đánh giá thật (`is_preview = 0`) đang `pending_ai` hoặc `ai_failed` | Tới khi AI xử lý xong | Không dọn: AI còn cần đọc nội dung. Lần dọn sau sẽ xét lại |
+| Đánh giá của bài đã dọn | Giữ dòng, xoá `summary`, `reason`, `fields` | Chỉ xét các bài vừa dọn trong lần chạy đó |
 | Phản hồi | Tới khi người dùng xoá radar | |
 | `crawl_runs`, `ai_calls` | 90 ngày | Xoá dòng |
 | `jobs` đã xong, `outbox` đã gửi | 14 ngày | Xoá dòng |
-| Tác giả không còn bài nào giữ nội dung | | Xoá dòng |
+| Tác giả không còn bài nào giữ nội dung | | Xoá dòng (chỉ xét tác giả của các bài vừa dọn); `posts.author_id` của các bài đã dọn về NULL theo khoá ngoại |
+
+Màn hình dữ liệu xem trước số bài sẽ bị dọn với cùng điều kiện (`data_purge_preview`) và xem dung lượng (`data_storage_stats`: số bài còn giữ nội dung, số bài đã dọn, số bài có tin, bài giữ nội dung cũ nhất, kích thước file).
+
+"Xoá nội dung" (theo danh sách bài, tối đa 500 bài mỗi lần, hoặc cả một nguồn) dọn bài ngay theo đúng cách trên: giữ lại dòng đã dọn (tombstone) để bài không bị thu về lại như bài mới, xoá `summary`, `reason`, `fields` của đánh giá bài đó, chạy trong một giao dịch. Không bao giờ đụng tới bài đã thành tin và bỏ qua bài còn chờ AI; kết quả báo số bài đã dọn, bỏ qua vì có tin, bỏ qua vì chờ AI, và đã dọn trước đó hoặc không tồn tại. Không xoá cứng dòng `posts`: bài bị xoá sẽ được thu về lại như bài mới và kéo theo xoá tin (`ON DELETE CASCADE`).
 
 "Xoá toàn bộ dữ liệu" trong Cài đặt xoá file cơ sở dữ liệu, các bản sao lưu, nhật ký và mục trong kho khoá.
 

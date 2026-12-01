@@ -15,6 +15,7 @@ import type {
 } from "../types/ipc";
 import { LeadDetailPanel } from "../components/LeadDetailPanel";
 import { NewsFlowStatus } from "../components/NewsFlowStatus";
+import { openPostsTab } from "./PostsScreen";
 import { Badge, Button, Card, Input, Modal, ModalBody, ModalHeader, Select, Textarea } from "../components/ui";
 
 const INBOX_GOAL_EXAMPLES = [
@@ -404,9 +405,14 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
               <p className="text-muted">
                 Radar đã đọc {totalEvaluatedPosts.toLocaleString("vi-VN")} bài. Nếu nghi bị bỏ sót khách thật, hãy kiểm tra các bài vừa bị loại.
               </p>
-              <Button variant="primary" onClick={() => void openRejectedModal()}>
-                Kiểm tra bài bị loại
-              </Button>
+              <div className="toolbar-row">
+                <Button variant="primary" onClick={() => void openRejectedModal()}>
+                  Kiểm tra bài bị loại
+                </Button>
+                <Button onClick={() => openPostsTab({ status: "rejected", radar: selectedRadarId })}>
+                  Xem trong Bài đã thu
+                </Button>
+              </div>
               {!filtered && <NewsFlowStatus health={health} compact />}
             </>
           )}
@@ -532,9 +538,14 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                 Phạm vi: {selectedRadarId ? radars.find((r) => r.id === selectedRadarId)?.name : "Tất cả radar"}. Tối đa 100 bài gần nhất mỗi radar. Đánh dấu bỏ sót để đưa bài về Cơ hội và dạy radar.
               </div>
             </div>
-            <Button size="sm" onClick={() => setRejectedOpen(false)}>
-              Đóng
-            </Button>
+            <div className="toolbar-row">
+              <Button size="sm" onClick={() => setRejectedOpen(false)}>
+                Đóng
+              </Button>
+              <Button size="sm" onClick={() => openPostsTab({ status: "rejected", radar: selectedRadarId })}>
+                Xem trong Bài đã thu
+              </Button>
+            </div>
           </ModalHeader>
           <ModalBody style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {rejectedItems.length === 0 ? (

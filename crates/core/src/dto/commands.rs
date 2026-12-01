@@ -212,6 +212,9 @@ pub struct PreviewRunState {
     pub items: Vec<PreviewItem>,
     pub warnings: Vec<PreviewWarning>,
     pub error: Option<String>,
+    /// Requested `post_ids` that were not previewed (unknown, purged, or over the cap).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_post_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -227,6 +230,10 @@ pub struct PreviewStartInput {
     pub match_policy: Option<MatchPolicy>,
     #[serde(default)]
     pub source_ids: Option<Vec<String>>,
+    /// Preview exactly these stored posts (up to the preview cap) instead of the newest posts
+    /// of `source_ids`. Posts whose content was purged are skipped.
+    #[serde(default)]
+    pub post_ids: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -392,6 +399,42 @@ pub struct DataBackupResult {
 pub struct DataPurgeResult {
     pub posts_purged: usize,
     pub evaluations_cleaned: usize,
+}
+
+/// How many posts `data_purge` would remove now for `retention_days`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataPurgePreview {
+    pub retention_days: u32,
+    pub posts_to_purge: usize,
+}
+
+/// Outcome of a manual "xoá nội dung" (`post_purge_content` / `source_purge_content`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManualPurgeResult {
+    /// Posts whose content was removed (tombstone kept for dedup).
+    pub purged: usize,
+    /// Posts kept because they became a lead.
+    pub skipped_with_lead: usize,
+    /// Posts kept because a live evaluation still waits for (or failed) AI.
+    pub skipped_pending_ai: usize,
+    /// Ids that do not exist or whose content was already removed.
+    pub already_purged_or_missing: usize,
+}
+
+/// Raw post storage footprint for the data settings screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataStorageStats {
+    /// Posts that still store their text.
+    pub retained_posts: i64,
+    /// Tombstones: posts whose content was removed.
+    pub purged_posts: i64,
+    /// Distinct posts that became a lead (kept until the lead is deleted).
+    pub posts_with_lead: i64,
+    pub oldest_retained_captured_at: Option<i64>,
+    /// Main database file size (excludes the WAL).
+    pub db_size_bytes: i64,
+    /// Effective retention setting.
+    pub unmatched_retention_days: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

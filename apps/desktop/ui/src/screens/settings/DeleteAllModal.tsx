@@ -12,6 +12,7 @@ export const DeleteAllModal: React.FC<{ s: SettingsScreenModel }> = ({ s }) => {
     setDeleteStep,
     deletePhrase,
     setDeletePhrase,
+    refreshStorage,
   } = s;
 
   return (
@@ -62,6 +63,7 @@ export const DeleteAllModal: React.FC<{ s: SettingsScreenModel }> = ({ s }) => {
                 onClick={async () => {
                   await api.dataDeleteAll(deletePhrase.trim());
                   setDeleteStep(0);
+                  refreshStorage();
                   onAllDataDeleted();
                 }}
               >

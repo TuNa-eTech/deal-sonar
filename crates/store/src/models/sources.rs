@@ -92,6 +92,9 @@ pub struct CrawlRunInput {
     pub page_loads: i64,
     pub strategy: Option<String>,
     pub error: Option<String>,
+    /// Posts the extension reported as dropped for this run (`crawl.report.dropped_posts`).
+    #[serde(default)]
+    pub posts_dropped: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -108,4 +111,7 @@ pub struct CrawlRunRecord {
     pub page_loads: i64,
     pub strategy: Option<String>,
     pub error: Option<String>,
+    /// Posts the extension reported as dropped for this run (`crawl.report.dropped_posts`).
+    #[serde(default)]
+    pub posts_dropped: i64,
 }

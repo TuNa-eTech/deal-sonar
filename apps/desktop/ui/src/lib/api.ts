@@ -10,6 +10,8 @@ import type {
   Contact,
   ContactDetail,
   CrawlRun,
+  DataPurgePreview,
+  DataStorageStats,
   CreateRadarDraftInput,
   CreateRadarVariantInput,
   FunnelStats,
@@ -25,8 +27,12 @@ import type {
   LeadListResponse,
   LeadStatus,
   LicenseStatus,
+  ManualPurgeResult,
   ModelTierMap,
   Post,
+  PostBrowsePage,
+  PostBrowseQuery,
+  PostDetailView,
   PreviewRunState,
   PreviewStartInput,
   ProbeResult,
@@ -163,6 +169,13 @@ export const api = {
     callCommand<Post[]>("post_search", { query, source_id: source_id ?? null, limit }),
   evaluationListRejected: (radar_id: string, limit = 30) =>
     callCommand<RejectedEvaluation[]>("evaluation_list_rejected", { radar_id, limit }),
+  postBrowse: (query: PostBrowseQuery) =>
+    callCommand<PostBrowsePage>("post_browse", { query }),
+  postDetail: (id: string) => callCommand<PostDetailView>("post_detail", { id }),
+  postPurgeContent: (post_ids: string[]) =>
+    callCommand<ManualPurgeResult>("post_purge_content", { post_ids }),
+  sourcePurgeContent: (source_id: string) =>
+    callCommand<ManualPurgeResult>("source_purge_content", { source_id }),
 
   // --- Contacts & Blocklist ---
   contactList: (search?: string | null, limit = 100) =>
@@ -258,6 +271,9 @@ export const api = {
     callCommand<{ posts_purged: number; evaluations_cleaned: number }>("data_purge", {
       unmatched_retention_days,
     }),
+  dataPurgePreview: (unmatched_retention_days?: number) =>
+    callCommand<DataPurgePreview>("data_purge_preview", { unmatched_retention_days }),
+  dataStorageStats: () => callCommand<DataStorageStats>("data_storage_stats"),
   dataDeleteAll: (confirm_phrase: string) =>
     callCommand<{ deleted: boolean }>("data_delete_all", { confirm_phrase }),
 };

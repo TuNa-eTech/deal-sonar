@@ -121,6 +121,7 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
     1,
     ...(aiUsage?.daily.map((d) => d.items) ?? [1])
   );
+  const droppedTotal = crawlRuns.reduce((sum, run) => sum + (run.posts_dropped ?? 0), 0);
 
   const fbSessionState = health?.facebook_session ?? "unknown";
   const aiState = health?.ai_state ?? "not_configured";
@@ -208,6 +209,13 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
           {pairingMsg && (
             <div className="field-hint" style={{ marginTop: 6 }}>
               {pairingMsg}
+            </div>
+          )}
+          {droppedTotal > 0 && (
+            <div className="field-hint" role="status">
+              Tiện ích phải bỏ {droppedTotal.toLocaleString("vi-VN")} bài (hàng đợi đầy) trong{" "}
+              {crawlRuns.length} lượt quét gần nhất. Giữ DealSonar mở khi Chrome đang quét để
+              bài được chuyển kịp.
             </div>
           )}
         </div>
@@ -392,6 +400,11 @@ export const HealthScreen: React.FC<HealthScreenProps> = ({
                     </td>
                     <td>
                       {run.posts_seen} thấy · <strong>{run.posts_new} mới</strong>
+                      {run.posts_dropped > 0 && (
+                        <div className="field-hint">
+                          Tiện ích phải bỏ {run.posts_dropped.toLocaleString("vi-VN")} bài (hàng đợi đầy)
+                        </div>
+                      )}
                     </td>
                     <td>
                       <Badge

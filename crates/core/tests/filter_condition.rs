@@ -245,6 +245,7 @@ async fn invalid_conditions_are_rejected_with_specific_errors_on_every_entry_poi
             fields: None,
             match_policy: Some(policy(Some(bad_field), vec![])),
             source_ids: None,
+            post_ids: None,
         })
         .await
         .unwrap_err()

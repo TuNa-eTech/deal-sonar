@@ -237,9 +237,11 @@ pub(super) fn flush_digest_for_radar(rt: &Arc<CoreRuntime>, radar_id: &str) -> C
     let all_channels = rt.store.channel_list()?;
     let target_channels: Vec<_> = all_channels
         .into_iter()
-        .filter(|channel| channel.kind == "telegram"
-            && channel.state == "ok"
-            && rw.radar.notify.sends_to_channel(&channel.id))
+        .filter(|channel| {
+            channel.kind == "telegram"
+                && channel.state == "ok"
+                && rw.radar.notify.sends_to_channel(&channel.id)
+        })
         .collect();
 
     let mut queued = 0usize;

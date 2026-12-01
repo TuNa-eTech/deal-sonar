@@ -841,6 +841,151 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
     .expect("evaluation_list_rejected");
     assert!(!rejected_evals.as_array().unwrap().is_empty());
 
+    // Raw post browser: filters, keyset cursor, detail, manual content purge.
+    let spam_post_id = rejected_evals[0]["post_id"]
+        .as_str()
+        .expect("rejected post id")
+        .to_string();
+    let browse_all = invoke_command_json(
+        &state,
+        "post_browse",
+        json!({ "query": { "source_ids": [source_id], "since": now_ms - 3_600_000, "limit": 1 } }),
+    )
+    .await
+    .expect("post_browse first page");
+    assert_eq!(browse_all["items"].as_array().unwrap().len(), 1);
+    assert_eq!(browse_all["total_capped"], json!(2));
+    assert_eq!(browse_all["total_is_capped"], json!(false));
+    let cursor = browse_all["next_cursor"].clone();
+    assert!(cursor["at"].is_i64() && cursor["id"].is_string());
+    let browse_next = invoke_command_json(
+        &state,
+        "post_browse",
+        json!({ "query": { "source_ids": [source_id], "limit": 1, "cursor": cursor } }),
+    )
+    .await
+    .expect("post_browse second page");
+    assert_eq!(browse_next["items"].as_array().unwrap().len(), 1);
+    assert_ne!(browse_next["items"][0]["id"], browse_all["items"][0]["id"]);
+    assert!(browse_next["next_cursor"].is_null());
+
+    let browse_lead = invoke_command_json(
+        &state,
+        "post_browse",
+        json!({ "query": { "status": "lead", "radar_id": radar_id } }),
+    )
+    .await
+    .expect("post_browse lead");
+    let lead_rows = browse_lead["items"].as_array().unwrap();
+    assert_eq!(lead_rows.len(), 1);
+    assert_eq!(lead_rows[0]["id"], json!(post_id));
+    assert_eq!(lead_rows[0]["status"], json!("lead"));
+    assert_eq!(lead_rows[0]["lead_ids"], json!([lead_id]));
+    assert_eq!(
+        lead_rows[0]["source_name"],
+        json!("Thuê Nhà Căn Hộ Cầu Giấy Hà Nội")
+    );
+    assert_eq!(lead_rows[0]["text_truncated"], json!(false));
+    assert_eq!(lead_rows[0]["attachment_count"], json!(0));
+
+    let browse_rejected = invoke_command_json(
+        &state,
+        "post_browse",
+        json!({ "query": { "status": "rejected", "search": "hoa hong", "truncated_only": false } }),
+    )
+    .await
+    .expect("post_browse rejected search");
+    let rejected_rows = browse_rejected["items"].as_array().unwrap();
+    assert_eq!(rejected_rows.len(), 1);
+    assert_eq!(rejected_rows[0]["id"], json!(spam_post_id));
+    assert_eq!(rejected_rows[0]["status"], json!("rejected"));
+    assert!(!rejected_rows[0]["reject_reasons"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+
+    let bad_limit =
+        invoke_command_json(&state, "post_browse", json!({ "query": { "limit": 101 } }))
+            .await
+            .expect_err("post_browse limit over 100");
+    assert_eq!(bad_limit.code(), "validation_error");
+
+    let spam_detail = invoke_command_json(&state, "post_detail", json!({ "id": spam_post_id }))
+        .await
+        .expect("post_detail");
+    assert_eq!(spam_detail["post"]["id"], json!(spam_post_id));
+    assert_eq!(spam_detail["status"], json!("rejected"));
+    assert_eq!(spam_detail["cluster_size"], json!(1));
+    assert_eq!(spam_detail["evaluations"][0]["radar_id"], json!(radar_id));
+    assert_eq!(spam_detail["evaluations"][0]["state"], json!("done"));
+    assert_eq!(spam_detail["evaluations"][0]["verdict"], json!("no_match"));
+    assert!(spam_detail["evaluations"][0]["reject_reason"].is_string());
+    assert!(spam_detail["leads"].as_array().unwrap().is_empty());
+    assert_eq!(spam_detail["watching_radars"][0]["id"], json!(radar_id));
+    assert_eq!(spam_detail["watching_radars"][0]["status"], json!("active"));
+    let lead_post_detail = invoke_command_json(&state, "post_detail", json!({ "id": post_id }))
+        .await
+        .expect("post_detail lead post");
+    assert_eq!(lead_post_detail["status"], json!("lead"));
+    assert_eq!(lead_post_detail["leads"][0]["lead_id"], json!(lead_id));
+    assert_eq!(
+        lead_post_detail["evaluations"][0]["lead_id"],
+        json!(lead_id)
+    );
+
+    let purged = invoke_command_json(
+        &state,
+        "post_purge_content",
+        json!({ "post_ids": [post_id, spam_post_id, "missing-post"] }),
+    )
+    .await
+    .expect("post_purge_content");
+    assert_eq!(
+        purged,
+        json!({
+            "purged": 1,
+            "skipped_with_lead": 1,
+            "skipped_pending_ai": 0,
+            "already_purged_or_missing": 1
+        })
+    );
+    let purged_detail = invoke_command_json(&state, "post_detail", json!({ "id": spam_post_id }))
+        .await
+        .expect("post_detail purged");
+    assert!(purged_detail["post"]["text"].is_null());
+    assert!(purged_detail["post"]["purged_at"].is_i64());
+    let empty_purge = invoke_command_json(&state, "post_purge_content", json!({ "post_ids": [] }))
+        .await
+        .expect_err("post_purge_content needs ids");
+    assert_eq!(empty_purge.code(), "validation_error");
+
+    let source_purged = invoke_command_json(
+        &state,
+        "source_purge_content",
+        json!({ "source_id": source_id }),
+    )
+    .await
+    .expect("source_purge_content");
+    assert_eq!(source_purged["purged"], json!(0));
+    assert_eq!(source_purged["skipped_with_lead"], json!(1));
+    let after_purge = invoke_command_json(
+        &state,
+        "post_browse",
+        json!({ "query": { "source_ids": [source_id] } }),
+    )
+    .await
+    .expect("post_browse after purge");
+    assert_eq!(after_purge["items"].as_array().unwrap().len(), 1);
+    assert_eq!(after_purge["items"][0]["id"], json!(post_id));
+    let missing_source = invoke_command_json(
+        &state,
+        "source_purge_content",
+        json!({ "source_id": "missing-source" }),
+    )
+    .await
+    .expect_err("source_purge_content unknown source");
+    assert_eq!(missing_source.code(), "not_found");
+
     let contacts = invoke_command_json(
         &state,
         "contact_list",
@@ -1184,6 +1329,59 @@ async fn full_ui_to_desktop_command_contract_and_lifecycle() {
     .await
     .expect("data_purge");
     assert!(purge["posts_purged"].is_number());
+
+    let purge_preview = invoke_command_json(
+        &state,
+        "data_purge_preview",
+        json!({ "unmatched_retention_days": 30 }),
+    )
+    .await
+    .expect("data_purge_preview");
+    assert_eq!(purge_preview["retention_days"], json!(30));
+    assert!(purge_preview["posts_to_purge"].is_number());
+    let default_preview = invoke_command_json(&state, "data_purge_preview", json!({}))
+        .await
+        .expect("data_purge_preview uses the saved setting");
+    assert!(default_preview["retention_days"].is_number());
+    for bad_days in [6, 91] {
+        let preview_err = invoke_command_json(
+            &state,
+            "data_purge_preview",
+            json!({ "unmatched_retention_days": bad_days }),
+        )
+        .await
+        .expect_err("data_purge_preview must reject retention outside 7..=90");
+        assert_eq!(preview_err.code(), "validation_error");
+        let purge_err = invoke_command_json(
+            &state,
+            "data_purge",
+            json!({ "unmatched_retention_days": bad_days }),
+        )
+        .await
+        .expect_err("data_purge must reject retention outside 7..=90");
+        assert_eq!(purge_err.code(), "validation_error");
+    }
+
+    let storage = invoke_command_json(&state, "data_storage_stats", json!({}))
+        .await
+        .expect("data_storage_stats");
+    for key in [
+        "retained_posts",
+        "purged_posts",
+        "posts_with_lead",
+        "db_size_bytes",
+        "unmatched_retention_days",
+    ] {
+        assert!(
+            storage[key].is_number(),
+            "data_storage_stats.{key} must be a number"
+        );
+    }
+    assert!(storage["db_size_bytes"].as_i64().unwrap_or(0) > 0);
+    assert!(
+        storage["oldest_retained_captured_at"].is_null()
+            || storage["oldest_retained_captured_at"].is_number()
+    );
 
     // Shut down instance 1 and verify startup auto-refresh of `com.dealsonar.host.json` when binary moves (`bin_v1` -> `bin_v2`)!
     drop(ipc_client);

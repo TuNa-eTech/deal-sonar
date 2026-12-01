@@ -108,6 +108,7 @@ fn scan(core: &CoreService, source_id: &str, at_ms: i64) {
             page_loads: 1,
             strategy: None,
             error: None,
+            posts_dropped: 0,
         })
         .unwrap();
 }

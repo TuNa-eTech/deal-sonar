@@ -255,6 +255,7 @@ async fn evaluate_side(
         items: Vec::new(),
         warnings: Vec::new(),
         error: None,
+        skipped_post_ids: Vec::new(),
     };
     let outcome = evaluate_posts_without_side_effects(
         rt,

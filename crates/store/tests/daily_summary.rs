@@ -44,6 +44,7 @@ fn run(store: &Store, id: &str, source_id: &str, reason: &str, status: &str, sta
             page_loads: 1,
             strategy: None,
             error: None,
+            posts_dropped: 0,
         })
         .expect("record crawl run");
 }
@@ -81,6 +82,7 @@ fn sample_post(source_id: &str, n: &str, captured_at: i64) -> NewPost {
             created_at: Some(captured_at),
             captured_at,
             strategy: "network".to_string(),
+            first_run_id: None,
         }
     }
 }
