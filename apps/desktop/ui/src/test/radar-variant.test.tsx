@@ -8,9 +8,9 @@ import { getMockCommandCalls } from "../lib/mockBackend";
 
 async function openRadars(user: ReturnType<typeof userEvent.setup>) {
   render(<App />);
-  await screen.findByRole("heading", { name: "Cơ hội" });
+  await screen.findByRole("heading", { name: "Hộp tin" });
   await user.click(screen.getByRole("button", { name: /^Radar/i }));
-  await screen.findByRole("heading", { name: "Quản lý Radar" });
+  await screen.findByRole("heading", { name: "Radar" });
 }
 
 describe("Radar variants", () => {

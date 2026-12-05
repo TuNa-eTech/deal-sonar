@@ -25,7 +25,7 @@ import type {
   Source,
 } from "../types/ipc";
 import { LeadDetailPanel } from "../components/LeadDetailPanel";
-import { Badge, Button, Input, Modal, ModalBody, ModalFooter, ModalHeader, Select } from "../components/ui";
+import { Badge, Button, Modal, ModalBody, ModalFooter, ModalHeader, Select } from "../components/ui";
 import type { BadgeTone } from "../components/ui";
 
 export type PostTimeRange = "24h" | "7d" | "30d" | "all";
@@ -48,10 +48,10 @@ export const POST_STATUS_LABELS: Record<PostStatus, string> = {
 
 const STATUS_TONES: Record<PostStatus, BadgeTone> = {
   lead: "success",
-  pending_ai: "primary",
+  pending_ai: "warning",
   ai_failed: "danger",
   duplicate: "neutral",
-  rejected: "warning",
+  rejected: "danger",
   not_evaluated: "neutral",
 };
 
@@ -297,23 +297,21 @@ export const PostsScreen: React.FC<PostsScreenProps> = ({ sources, radars, setti
   const allSelected = items.length > 0 && items.every((it) => selected.includes(it.id));
 
   return (
-    <div className="lead-table-workspace posts-workspace">
-      <div className="screen-header">
+    <div className="lead-table-workspace posts-workspace tp-posts-screen">
+      <header className="tp-posts-head">
         <div>
           <h1 className="screen-title">Bài đã thu</h1>
           <p className="screen-subtitle">
-            Mọi bài tiện ích đã đọc từ các group, kể cả bài không thành tin. Bài không thành tin sẽ bị xoá nội dung sau{" "}
-            {settings.unmatched_retention_days} ngày.
+            Bài gốc từ các group, kể cả bài không thành tin, để hiểu vì sao một bài khớp hoặc không khớp. Bài không thành
+            tin sẽ bị xoá nội dung sau {settings.unmatched_retention_days} ngày.
           </p>
         </div>
         {sourceId && (
-          <div className="screen-actions">
-            <Button onClick={() => { setPurgeError(null); setPurgeTarget("source"); }}>
-              Xoá nội dung các bài chưa thành tin của group này
-            </Button>
-          </div>
+          <Button onClick={() => { setPurgeError(null); setPurgeTarget("source"); }}>
+            Xoá nội dung các bài chưa thành tin của group này
+          </Button>
         )}
-      </div>
+      </header>
 
       {error && (
         <div className="health-banner danger" role="alert">
@@ -328,57 +326,85 @@ export const PostsScreen: React.FC<PostsScreenProps> = ({ sources, radars, setti
         </div>
       )}
       {notice && (
-        <div className="health-banner info" role="status">
+        <div className="tp-toast" role="status">
           <span>{notice}</span>
-          <Button size="sm" onClick={() => setNotice(null)}>Ẩn</Button>
+          <button type="button" onClick={() => setNotice(null)}>Ẩn</button>
         </div>
       )}
 
-      <div className="toolbar-row table-filters post-filters">
-        <Select aria-label="Lọc theo group" value={sourceId} onChange={(e) => changeFilter(setSourceId)(e.target.value)}>
-          <option value="">Tất cả group</option>
-          {sources.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
+      <div className="tp-posts-filters post-filters">
+        <label className="tp-flt tp-flt-select">
+          <span>Group:</span>
+          <select aria-label="Lọc theo group" value={sourceId} onChange={(e) => changeFilter(setSourceId)(e.target.value)}>
+            <option value="">Tất cả</option>
+            {sources.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+          <Chevron />
+        </label>
+        <label className="tp-flt tp-flt-select">
+          <select aria-label="Thời gian thu" value={range} onChange={(e) => changeFilter(setRange)(e.target.value as PostTimeRange)}>
+            {RANGE_OPTIONS.map((r) => (
+              <option key={r.key} value={r.key}>{r.key === "all" ? "Mọi thời điểm" : `${r.label} qua`}</option>
+            ))}
+          </select>
+          <Chevron />
+        </label>
+        <label className="tp-flt tp-flt-select">
+          <span>Radar:</span>
+          <select
+            aria-label="Radar (trạng thái tính theo radar được chọn)"
+            value={radarId}
+            onChange={(e) => changeFilter(setRadarId)(e.target.value)}
+          >
+            <option value="">Tất cả</option>
+            {radars.map((r) => (
+              <option key={r.id} value={r.id}>{r.name}</option>
+            ))}
+          </select>
+          <Chevron />
+        </label>
+        <span className="tp-divider" aria-hidden="true" />
+        <div className="tp-status-pills" role="group" aria-label="Trạng thái bài">
+          {(["all", ...Object.keys(POST_STATUS_LABELS)] as PostStatusFilter[]).map((st) => (
+            <button
+              key={st}
+              type="button"
+              className={`tp-flt ${status === st ? "on" : ""}`}
+              aria-pressed={status === st}
+              onClick={() => changeFilter(setStatus)(st)}
+            >
+              {st === "all" ? "Tất cả" : POST_STATUS_LABELS[st]}
+            </button>
           ))}
-        </Select>
-        <Select aria-label="Thời gian thu" value={range} onChange={(e) => changeFilter(setRange)(e.target.value as PostTimeRange)}>
-          {RANGE_OPTIONS.map((r) => (
-            <option key={r.key} value={r.key}>{r.key === "all" ? "Mọi thời điểm" : `Thu trong ${r.label}`}</option>
-          ))}
-        </Select>
-        <Select aria-label="Trạng thái bài" value={status} onChange={(e) => changeFilter(setStatus)(e.target.value as PostStatusFilter)}>
-          <option value="all">Tất cả trạng thái</option>
-          {(Object.keys(POST_STATUS_LABELS) as PostStatus[]).map((st) => (
-            <option key={st} value={st}>{POST_STATUS_LABELS[st]}</option>
-          ))}
-        </Select>
-        <Select
-          aria-label="Radar (trạng thái tính theo radar được chọn)"
-          value={radarId}
-          onChange={(e) => changeFilter(setRadarId)(e.target.value)}
-        >
-          <option value="">Tất cả radar</option>
-          {radars.map((r) => (
-            <option key={r.id} value={r.id}>{r.name}</option>
-          ))}
-        </Select>
-        <form role="search" className="post-search" onSubmit={submitSearch}>
-          <Input
-            ref={searchRef}
-            type="search"
-            aria-label="Tìm trong bài đã thu"
-            placeholder="Gõ từ khoá, không cần dấu (cau giay, 2pn…)"
-            value={searchDraft}
-            onChange={(e) => setSearchDraft(e.target.value)}
-          />
-          <Button type="submit">Tìm</Button>
+        </div>
+      </div>
+
+      <div className="tp-posts-filters">
+        <form role="search" className="post-search tp-search-form" onSubmit={submitSearch}>
+          <label className="tp-search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              ref={searchRef}
+              type="search"
+              aria-label="Tìm trong bài đã thu"
+              placeholder="Gõ từ khoá, không cần dấu (cau giay, 2pn…)"
+              value={searchDraft}
+              onChange={(e) => setSearchDraft(e.target.value)}
+            />
+          </label>
+          <Button size="sm" type="submit">Tìm</Button>
         </form>
-        <label className="post-filter-check">
+        <label className={`tp-flt tp-toggle ${truncated ? "on" : ""}`}>
           <input type="checkbox" checked={truncated} onChange={(e) => changeFilter(setTruncated)(e.target.checked)} />
           <span>Chỉ bài bị cắt bớt</span>
         </label>
         <Button size="sm" disabled={!filtered} onClick={clearFilters}>Xoá bộ lọc</Button>
-        <span className="field-hint">
+        <span className="tp-posts-count">
           {radarName ? `Trạng thái đang tính theo radar «${radarName}». ` : ""}
           {countLabel}
         </span>
@@ -386,8 +412,9 @@ export const PostsScreen: React.FC<PostsScreenProps> = ({ sources, radars, setti
 
       {selected.length > 0 && (
         <div className="bulk-actions">
-          <strong>Đã chọn {selected.length} bài</strong>
-          <Button variant="danger" onClick={() => { setPurgeError(null); setPurgeTarget("selected"); }}>
+          <strong>{selected.length} bài đã chọn</strong>
+          <span className="lt-bulk-spacer" />
+          <Button onClick={() => { setPurgeError(null); setPurgeTarget("selected"); }}>
             Xoá nội dung bài đã chọn
           </Button>
           <Button onClick={() => setSelected([])}>Bỏ chọn</Button>
@@ -397,7 +424,7 @@ export const PostsScreen: React.FC<PostsScreenProps> = ({ sources, radars, setti
       {loading && <div className="queue-loading" role="status">Đang tải bài đã thu…</div>}
 
       {!loading && !error && page && items.length === 0 ? (
-        <div className="opportunity-empty">
+        <div className="opportunity-empty tp-posts-empty">
           {filtered ? (
             <>
               <h3>Không có bài nào khớp bộ lọc.</h3>
@@ -415,24 +442,21 @@ export const PostsScreen: React.FC<PostsScreenProps> = ({ sources, radars, setti
           )}
         </div>
       ) : (
-        <div className="table-wrap lead-table-scroll" aria-busy={loading}>
-          <table className="crm-table post-table">
+        <section className="tp-posts-card" aria-busy={loading}>
+          <table className="tp-post-list post-table">
             <thead>
               <tr>
-                <th>
+                <th className="tp-post-check">
                   <input
                     type="checkbox"
                     aria-label="Chọn tất cả bài trên trang"
                     checked={allSelected}
+                    disabled={items.length === 0}
                     onChange={(e) => setSelected(e.target.checked ? items.map((it) => it.id) : [])}
                   />
                 </th>
-                <th>Thu lúc</th>
-                <th>Group</th>
-                <th>Tác giả</th>
-                <th>Nội dung</th>
-                <th>Trạng thái</th>
-                <th>Thao tác</th>
+                <th>Bài</th>
+                <th><span className="visually-hidden">Thao tác</span></th>
               </tr>
             </thead>
             <tbody>
@@ -449,7 +473,7 @@ export const PostsScreen: React.FC<PostsScreenProps> = ({ sources, radars, setti
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
       )}
 
       {(pageHistory.length > 0 || page?.next_cursor) && (
@@ -527,6 +551,14 @@ export const PostsScreen: React.FC<PostsScreenProps> = ({ sources, radars, setti
   );
 };
 
+function Chevron() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
 interface PostRowProps {
   item: PostBrowseItem;
   highlight: string;
@@ -540,13 +572,13 @@ function PostRow({ item, highlight, checked, onCheck, onOpen, onOpenPermalink }:
   return (
     <tr
       tabIndex={0}
-      className="post-row"
+      className={`post-row tp-post ${checked ? "selected" : ""}`}
       onClick={onOpen}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target === e.currentTarget) onOpen();
       }}
     >
-      <td onClick={(e) => e.stopPropagation()}>
+      <td className="tp-post-check" onClick={(e) => e.stopPropagation()}>
         <input
           type="checkbox"
           aria-label={`Chọn bài của ${item.author_name}`}
@@ -554,29 +586,28 @@ function PostRow({ item, highlight, checked, onCheck, onOpen, onOpenPermalink }:
           onChange={(e) => onCheck(e.target.checked)}
         />
       </td>
-      <td className="post-time">
-        <span title={formatExactTime(item.captured_at)}>{formatRelativeTime(item.captured_at)}</span>
-        <div className="field-hint">
-          {item.created_at === null ? "Không rõ giờ đăng" : `Đăng ${formatExactTime(item.created_at)}`}
+      <td className="tp-post-main">
+        <div className="tp-post-meta">
+          <Badge tone={STATUS_TONES[item.status]}>{POST_STATUS_LABELS[item.status]}</Badge>
+          <span className="tp-post-source">{item.source_name}</span>
+          <span className="tp-post-author">{item.author_name}</span>
+          <span className="tp-post-time" title={`Thu lúc ${formatExactTime(item.captured_at)}`}>
+            Thu {formatRelativeTime(item.captured_at)}
+          </span>
+          <span className="tp-post-time">
+            {item.created_at === null ? "Không rõ giờ đăng" : `Đăng ${formatExactTime(item.created_at)}`}
+          </span>
         </div>
-      </td>
-      <td>{item.source_name}</td>
-      <td>{item.author_name}</td>
-      <td>
-        <div className="post-excerpt">{renderHighlightedPostText(item.text, highlight ? [highlight] : [])}</div>
+        <div className="post-excerpt tp-post-text">{renderHighlightedPostText(item.text, highlight ? [highlight] : [])}</div>
+        {item.status === "rejected" && item.reject_reasons.length > 0 && (
+          <div className="tp-post-note">
+            Lý do loại: <span>{item.reject_reasons.map((r) => REJECT_REASON_LABELS[r]).join(" · ")}</span>
+          </div>
+        )}
         <PostFlags truncated={item.text_truncated} attachments={item.attachment_count} clusterSize={item.cluster_size} />
       </td>
-      <td>
-        <Badge tone={STATUS_TONES[item.status]}>{POST_STATUS_LABELS[item.status]}</Badge>
-        {item.status === "rejected" && item.reject_reasons.length > 0 && (
-          <div className="field-hint">{item.reject_reasons.map((r) => REJECT_REASON_LABELS[r]).join(" · ")}</div>
-        )}
-      </td>
-      <td onClick={(e) => e.stopPropagation()}>
-        <div className="management-row-actions">
-          <Button size="sm" onClick={onOpen}>Xem chi tiết</Button>
-          <Button size="sm" onClick={onOpenPermalink}>Mở trên Facebook</Button>
-        </div>
+      <td className="tp-post-action" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" title="Mở bài gốc trên Facebook" onClick={onOpenPermalink}>Bài gốc</Button>
       </td>
     </tr>
   );

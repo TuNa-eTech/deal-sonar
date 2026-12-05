@@ -109,12 +109,13 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
   const [batchFieldEditOpen, setBatchFieldEditOpen] = useState(false);
   const [batchFieldDrafts, setBatchFieldDrafts] = useState<Record<string, string>>({});
 
-  const [notesOpen, setNotesOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [noteInput, setNoteInput] = useState("");
   const [tagsInput, setTagsInput] = useState("");
   const [followUpInput, setFollowUpInput] = useState("");
   const [actionAlert, setActionAlert] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const followRef = useRef<HTMLInputElement>(null);
 
   const requestRef = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -131,7 +132,6 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
       setNoteInput(saved?.note ?? res.lead.note ?? "");
       setTagsInput(saved?.tags ?? res.lead.tags.join(", "));
       setFollowUpInput(saved?.follow ?? localDateTime(res.lead.follow_up_at));
-      setNotesOpen((open) => open || Boolean(saved || res.lead.note || res.lead.follow_up_at));
     } catch (err) {
       if (request === requestRef.current) setLoadError(String(err));
     } finally {
@@ -239,7 +239,6 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
   const markContacted = () =>
     safely(async () => {
       await setStatus("contacted", { advance: false, message: `Đã liên hệ: ${lead?.summary ?? ""}` });
-      setNotesOpen(true);
       setActionAlert({ kind: "ok", text: "Đã chuyển sang «Đã liên hệ». Ghi lại nội dung trao đổi hoặc hẹn lần gọi tiếp bên dưới." });
       requestAnimationFrame(() => noteRef.current?.focus());
     });
@@ -285,7 +284,9 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
 
   const keys: Record<string, () => void> = {};
   if (lead && !busy) {
-    if (wrongMenuOpen) {
+    if (moreOpen) {
+      keys.Escape = () => setMoreOpen(false);
+    } else if (wrongMenuOpen) {
       for (const r of WRONG_REASONS) keys[r.key] = () => chooseWrongReason(r);
       keys.Escape = () => setWrongMenuOpen(false);
       keys.s = () => setWrongMenuOpen(false);
@@ -294,12 +295,10 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
       keys.s = () => setWrongMenuOpen(true);
       keys.b = skipLead;
       keys.l = markContacted;
+      keys.e = markContacted;
       keys.o = handleOpenFacebook;
       if (phones[0]) keys.c = () => void copyPhone(phones[0]!);
-      keys.n = () => {
-        setNotesOpen(true);
-        requestAnimationFrame(() => noteRef.current?.focus());
-      };
+      keys.n = () => noteRef.current?.focus();
     }
   }
   useHotkeys(hotkeys, keys);
@@ -377,30 +376,104 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
   const permalinkSafe = isSafeFacebookPermalink(lead.permalink);
   const postedAt = lead.post_created_at ?? lead.created_at;
   const isOpenStatus = lead.status === "new" || lead.status === "viewed";
+  const isDone = lead.status === "won" || lead.status === "lost" || lead.status === "ignored";
+  const scorePct = (lead.score * 100).toFixed(0);
+  const phoneFields = radarFields.filter((fd) => fd.type === "phone");
+  const otherFields = radarFields.filter((fd) => fd.type !== "phone");
+  const filledPhoneFields = phoneFields.filter((fd) => {
+    const v = lead.fields[fd.key]?.value;
+    return (typeof v === "string" && v.trim() !== "") || editingFieldKey === fd.key;
+  });
+  const now = Date.now();
+  const checks: string[] = [];
+  if (lead.is_weak_match) checks.push(`Radar chấm khớp yếu (${scorePct}%), đọc kỹ bài trước khi gọi.`);
+  if (lead.expires_at != null && now >= lead.expires_at)
+    checks.push("Tin đã quá thời hạn radar đặt cho loại tin này, người đăng có thể đã tìm được người khác.");
+
+  const statusTone =
+    lead.status === "won" ? "badge-success" : lead.status === "contacted" || lead.status === "negotiating" ? "badge-warning" : "";
+  const followTone = lead.follow_up_at ? (lead.follow_up_at < now ? "badge-danger" : "badge-success") : "badge-warning";
+
+  const startEdit = (fd: FieldDef) => {
+    setEditingFieldKey(fd.key);
+    const cur = editFieldText(fd, lead.fields[fd.key]);
+    setEditingFieldVal(cur === "—" ? "" : cur);
+  };
+
+  /** A field's value, click-to-edit; the inline editor replaces it while editing. */
+  const fieldValue = (fd: FieldDef, display: React.ReactNode) => {
+    const ef = lead.fields[fd.key];
+    if (editingFieldKey === fd.key) {
+      return (
+        <div className="lead-field-edit">
+          <FieldValueInput
+            field={fd}
+            label={`Giá trị mới cho ${fd.label}`}
+            value={editingFieldVal}
+            previous={ef?.value}
+            onChange={setEditingFieldVal}
+          />
+          <Button variant="primary" size="sm" onClick={() => void safely(() => handleSaveInlineField(fd))}>
+            Lưu
+          </Button>
+          <Button size="sm" onClick={() => setEditingFieldKey(null)}>
+            Huỷ
+          </Button>
+        </div>
+      );
+    }
+    const origin = ef
+      ? `${ef.source === "user" ? "Bạn đã sửa" : ef.source === "rule" ? "Bộ luật" : "AI"}${ef.raw ? ` · trích từ "${ef.raw}"` : ""}`
+      : "Chưa có";
+    return (
+      <button type="button" className="lead-field-value" title="Bấm để sửa tay trường này" onClick={() => startEdit(fd)}>
+        <span>{display}</span>
+        {ef?.source === "user" ? (
+          <span className="field-origin user">Bạn đã sửa</span>
+        ) : (
+          <span className="field-origin" aria-label={origin} title={origin}>
+            ✎
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const planFollowUp = () => {
+    followRef.current?.scrollIntoView?.({ block: "center" });
+    followRef.current?.focus();
+  };
 
   return (
-    <div className="lead-detail-content">
-      <header className="lead-head">
-        <div className="lead-head-meta">
-          <AgeChip postedAt={postedAt} expiresAt={lead.expires_at} />
-          <span className="lead-head-radar">{lead.radar_name}</span>
-          <span className="lead-head-score">
-            Khớp {(lead.score * 100).toFixed(0)}%{lead.is_weak_match ? " · cần xem thêm" : ""}
-          </span>
-          {!isOpenStatus && <span className={`status-pill status-${lead.status}`}>{LEAD_STATUS_LABELS[lead.status]}</span>}
-          {lead.feedback_label === "correct" && <span className="status-pill status-won">Bạn đã đánh Đúng</span>}
+    <div className="lead-detail-content ld">
+      <div className="ld-chips">
+        <AgeChip postedAt={postedAt} expiresAt={lead.expires_at} />
+        <span className="badge">
+          {lead.radar_name} · v{lead.radar_version}
+        </span>
+        <span className="badge">{lead.source_name}</span>
+        <span className="ld-chips-end">
+          {lead.also_seen_in.length > 0 && (
+            <span className="ld-also" title={lead.also_seen_in.map((d) => d.source_name).join(", ")}>
+              Cũng xuất hiện ở {lead.also_seen_in.length} group khác
+            </span>
+          )}
           {onClose && (
             <Button size="sm" className="lead-head-close" onClick={onClose}>
               {closeLabel}
             </Button>
           )}
-        </div>
+        </span>
+      </div>
+
+      <header className="ld-need">
+        <div className="ld-label">Nhu cầu</div>
         <h2 className="lead-detail-title">{lead.summary}</h2>
-        <p className="lead-byline">
-          <span>{lead.author_name}</span>
-          <span>{lead.source_name}</span>
-          <span title={formatExactTime(postedAt)}>{formatRelativeTime(postedAt)}</span>
-        </p>
+        {lead.reason && (
+          <p className="ld-why">
+            <strong>Vì sao khớp:</strong> {lead.reason}
+          </p>
+        )}
       </header>
 
       {actionAlert && (
@@ -409,36 +482,140 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
         </div>
       )}
 
-      <section className="contact-card" aria-label="Liên hệ">
-        {phones.length > 0 ? (
-          phones.map((phone, i) => (
-            <div className="contact-phone" key={phone}>
-              <span className="phone-number">{formatDomesticPhone(phone)}</span>
-              <Button size="sm" onClick={() => void copyPhone(phone)}>
-                Chép số {i === 0 && <Kbd k="C" />}
-              </Button>
-            </div>
-          ))
-        ) : (
-          <p className="contact-none">Bài không ghi số điện thoại. Liên hệ qua bình luận hoặc nhắn tin trên Facebook.</p>
+      <div className="ld-facts">
+        {otherFields.length > 0 && (
+          <dl className="ld-fields" aria-label="Thông tin đã trích">
+            {otherFields.map((fd) => {
+              const ef = lead.fields[fd.key];
+              return (
+                <div key={fd.key} className={`ld-fact lead-field ${ef ? "" : "empty"}`}>
+                  <dt className="ld-label">{fd.label}</dt>
+                  <dd>{fieldValue(fd, formatExtractedFieldValue(fd, ef))}</dd>
+                </div>
+              );
+            })}
+          </dl>
         )}
-        <div className="contact-actions">
+        <section className="ld-fact ld-contact contact-card" aria-label="Liên hệ">
+          <span className="ld-label">Liên hệ</span>
+          {filledPhoneFields.length > 0 ? (
+            filledPhoneFields.map((fd, i) => {
+              const phone = String(lead.fields[fd.key]?.value ?? "");
+              return (
+                <div className="contact-phone" key={fd.key}>
+                  <span className="phone-number">{fieldValue(fd, formatDomesticPhone(phone))}</span>
+                  {editingFieldKey !== fd.key && phone && (
+                    <Button size="sm" onClick={() => void copyPhone(phone)}>
+                      Chép số {i === 0 && <Kbd k="C" />}
+                    </Button>
+                  )}
+                </div>
+              );
+            })
+          ) : (
+            <p className="contact-none">Bài không ghi số điện thoại. Liên hệ qua bình luận hoặc nhắn tin trên Facebook.</p>
+          )}
+          <span className="ld-who">{lead.author_name}</span>
+          {detail?.poster && <PosterNote poster={detail.poster} />}
+        </section>
+      </div>
+
+      <div className="ld-actions" role="toolbar" aria-label="Quyết định cho tin này">
+        <Button
+          variant={permalinkSafe ? "default" : "danger"}
+          onClick={handleOpenFacebook}
+          title={permalinkSafe ? lead.permalink : "Cảnh báo: liên kết không thuộc tên miền Facebook hợp lệ"}
+        >
+          <svg className="ld-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" />
+          </svg>
+          Mở trên Facebook <Kbd k="O" />
+        </Button>
+        <Button
+          variant={lead.status === "contacted" ? "success" : "primary"}
+          disabled={busy}
+          onClick={markContacted}
+        >
+          <svg className="ld-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12l5 5L20 7" />
+          </svg>
+          Đã liên hệ <Kbd k="E" />
+        </Button>
+        <Button onClick={planFollowUp}>
+          <svg className="ld-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="2" />
+            <path d="M3 10h18M8 3v4M16 3v4" />
+          </svg>
+          Đặt lịch
+        </Button>
+        <span className="ld-divider" aria-hidden="true" />
+        <Button disabled={busy} onClick={skipLead}>
+          Bỏ qua <Kbd k="B" />
+        </Button>
+        <div className="ld-more">
           <Button
-            variant={permalinkSafe ? (phones.length ? "default" : "primary") : "danger"}
-            size="sm"
-            onClick={handleOpenFacebook}
-            title={permalinkSafe ? lead.permalink : "Cảnh báo: liên kết không thuộc tên miền Facebook hợp lệ"}
+            className="ld-more-toggle"
+            disabled={busy}
+            aria-label="Thêm thao tác (chặn tác giả, đổi trạng thái)"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
           >
-            Mở trên Facebook <Kbd k="O" />
+            <svg className="ld-icon filled" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="19" cy="12" r="1.8" />
+            </svg>
           </Button>
-          {lead.also_seen_in.length > 0 && (
-            <span className="field-hint" title={lead.also_seen_in.map((d) => d.source_name).join(", ")}>
-              Cũng đăng ở {lead.also_seen_in.length} group khác
-            </span>
+          {moreOpen && (
+            <div className="ld-more-menu" aria-label="Thao tác khác">
+              <Button
+                size="sm"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void safely(handleBlockAuthorDirect);
+                }}
+              >
+                Chặn tác giả ở mọi radar
+              </Button>
+              <Select
+                aria-label="Đổi trạng thái tin"
+                value={lead.status}
+                onChange={(e) => {
+                  const next = e.target.value as LeadStatus;
+                  setMoreOpen(false);
+                  void safely(async () => {
+                    const updated = await api.leadSetStatus(lead.id, next);
+                    setDetail(updated);
+                    onUpdated();
+                  });
+                }}
+              >
+                {(Object.keys(LEAD_STATUS_LABELS) as LeadStatus[])
+                  .filter((st) => st !== "viewed")
+                  .map((st) => (
+                    <option key={st} value={st}>
+                      Trạng thái: {LEAD_STATUS_LABELS[st]}
+                    </option>
+                  ))}
+              </Select>
+            </div>
           )}
         </div>
-        {detail?.poster && <PosterNote poster={detail.poster} />}
-      </section>
+      </div>
+
+      <ul className="ld-status" aria-label="Tình trạng tin">
+        {lead.read_at && <li className="badge badge-success">Đã đọc</li>}
+        <li className={`badge ${statusTone}`}>Xử lý: {isOpenStatus ? "Mới" : LEAD_STATUS_LABELS[lead.status]}</li>
+        <li className={`badge ${lead.is_weak_match ? "badge-warning" : "badge-success"}`}>
+          Độ phù hợp: {lead.is_weak_match ? "Khớp yếu" : "Khớp mạnh"} {scorePct}%
+        </li>
+        {(lead.follow_up_at || !isDone) && (
+          <li className={`badge ${followTone}`}>
+            Việc tiếp: {lead.follow_up_at ? `hẹn ${formatExactTime(lead.follow_up_at)}` : "chưa đặt"}
+          </li>
+        )}
+        {lead.feedback_label === "correct" && <li className="badge badge-success">Bạn đã đánh Đúng</li>}
+      </ul>
 
       {peerPromptOpen && (
         <div className="inline-prompt warning">
@@ -501,65 +678,23 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
         </div>
       )}
 
-      <section aria-label="Thông tin đã trích">
-        <dl className="lead-fields">
-          {radarFields.map((fd) => {
-            const ef = lead.fields[fd.key];
-            const isEditing = editingFieldKey === fd.key;
-            const origin = ef
-              ? `${ef.source === "user" ? "Bạn đã sửa" : ef.source === "rule" ? "Bộ luật" : "AI"}${ef.raw ? ` · trích từ "${ef.raw}"` : ""}`
-              : "Chưa có";
-            return (
-              <div key={fd.key} className={`lead-field ${ef ? "" : "empty"}`}>
-                <dt>{fd.label}</dt>
-                <dd>
-                  {isEditing ? (
-                    <div className="lead-field-edit">
-                      <FieldValueInput
-                        field={fd}
-                        label={`Giá trị mới cho ${fd.label}`}
-                        value={editingFieldVal}
-                        previous={ef?.value}
-                        onChange={setEditingFieldVal}
-                      />
-                      <Button variant="primary" size="sm" onClick={() => void safely(() => handleSaveInlineField(fd))}>
-                        Lưu
-                      </Button>
-                      <Button size="sm" onClick={() => setEditingFieldKey(null)}>
-                        Huỷ
-                      </Button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="lead-field-value"
-                      title="Bấm để sửa tay trường này"
-                      onClick={() => {
-                        setEditingFieldKey(fd.key);
-                        const cur = editFieldText(fd, ef);
-                        setEditingFieldVal(cur === "—" ? "" : cur);
-                      }}
-                    >
-                      <span>{formatExtractedFieldValue(fd, ef)}</span>
-                      {ef?.source === "user" ? (
-                        <span className="field-origin user">Bạn đã sửa</span>
-                      ) : (
-                        <span className="field-origin" aria-label={origin} title={origin}>
-                          ✎
-                        </span>
-                      )}
-                    </button>
-                  )}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      </section>
+      {checks.length > 0 && (
+        <section className="ld-check" aria-label="Cần kiểm tra">
+          <svg className="ld-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v4M12 16h.01" />
+          </svg>
+          <div>
+            <strong>Cần kiểm tra:</strong> {checks.join(" ")}
+          </div>
+        </section>
+      )}
 
-      <section className="lead-post" aria-label="Bài viết gốc">
-        <div className="lead-post-head">
-          <strong>Bài viết gốc</strong>
+      <section className="ld-post lead-post" aria-label="Bài viết gốc">
+        <div className="ld-post-head">
+          <span className="ld-label">
+            Nội dung gốc · {lead.source_name} · <span title={formatExactTime(postedAt)}>{formatRelativeTime(postedAt)}</span>
+          </span>
           {rawSpans.length > 0 && <span className="field-hint">Đoạn tô sáng là thông tin đã trích</span>}
         </div>
         <div className="post-plain-text" data-testid="lead-post-plaintext">
@@ -567,126 +702,89 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
         </div>
       </section>
 
-      <details className="lead-fold" open={notesOpen} onToggle={(e) => setNotesOpen((e.target as HTMLDetailsElement).open)}>
-        <summary>
-          Ghi chú & hẹn lại
-          {lead.follow_up_at ? <span className="fold-meta">Hẹn {formatExactTime(lead.follow_up_at)}</span> : lead.note ? <span className="fold-meta">Có ghi chú</span> : <Kbd k="N" />}
-        </summary>
-        <div className="lead-fold-body">
-          <Textarea
-            ref={noteRef}
-            aria-label="Ghi chú trao đổi"
-            placeholder="Nội dung đã trao đổi với khách (chỉ lưu trên máy bạn)…"
-            value={noteInput}
-            onChange={(e) => {
-              setNoteInput(e.target.value);
-              draft({ note: e.target.value });
-            }}
-          />
-          <div className="follow-presets" role="group" aria-label="Hẹn gọi lại nhanh">
-            <span className="field-hint">Hẹn gọi lại:</span>
-            {followUpPresets().map((p) => (
-              <Button key={p.label} size="sm" onClick={() => void safely(() => saveCrm(p.at))}>
-                {p.label}
-              </Button>
-            ))}
-            {lead.follow_up_at && (
-              <Button size="sm" onClick={() => void safely(() => saveCrm(null))}>
-                Xong, bỏ lịch hẹn
-              </Button>
-            )}
-          </div>
-          <div className="crm-grid">
-            <label>
-              <span className="field-hint">Nhãn (cách nhau dấu phẩy)</span>
-              <Input
-                type="text"
-                placeholder="khách nét, gọi chiều nay"
-                aria-label="Nhãn cơ hội"
-                value={tagsInput}
-                onChange={(e) => {
-                  setTagsInput(e.target.value);
-                  draft({ tags: e.target.value });
-                }}
-              />
-            </label>
-            <label>
-              <span className="field-hint">Hoặc chọn giờ cụ thể</span>
-              <Input
-                type="datetime-local"
-                aria-label="Nhắc liên hệ lại"
-                value={followUpInput}
-                onChange={(e) => {
-                  setFollowUpInput(e.target.value);
-                  draft({ follow: e.target.value });
-                }}
-              />
-            </label>
-            <Button variant="primary" onClick={() => void safely(() => saveCrm())}>
-              Lưu ghi chú
-            </Button>
-          </div>
+      <section className="ld-notes" aria-label="Ghi chú và lịch sử">
+        <div className="ld-label">
+          Ghi chú & lịch sử {!lead.note && !lead.follow_up_at && <Kbd k="N" />}
         </div>
-      </details>
-
-      <details className="lead-fold">
-        <summary>Chi tiết & thao tác khác</summary>
-        <div className="lead-fold-body">
-          <p className="field-hint">
-            Đánh giá bởi <strong>{lead.decided_by === "rule" ? "bộ luật tự động" : "AI"}</strong> · radar phiên bản{" "}
-            <strong>v{lead.radar_version}</strong>
-            {lead.reason ? ` · Lý do: ${lead.reason}` : ""}
-            {lead.notified_at ? ` · Đã gửi thông báo lúc ${formatExactTime(lead.notified_at)}` : ""}
-          </p>
-          {lead.also_seen_in.length > 0 && (
-            <ul className="also-seen">
-              {lead.also_seen_in.map((dup) => (
-                <li key={`${dup.source_id}-${dup.captured_at}`}>
-                  Cũng ở {dup.source_name} ({formatRelativeTime(dup.captured_at)})
-                </li>
-              ))}
-            </ul>
+        <Textarea
+          ref={noteRef}
+          aria-label="Ghi chú trao đổi"
+          placeholder="Nội dung đã trao đổi với khách (chỉ lưu trên máy bạn)…"
+          value={noteInput}
+          onChange={(e) => {
+            setNoteInput(e.target.value);
+            draft({ note: e.target.value });
+          }}
+        />
+        <div className="follow-presets" role="group" aria-label="Hẹn gọi lại nhanh">
+          <span className="field-hint">Hẹn gọi lại:</span>
+          {followUpPresets().map((p) => (
+            <Button key={p.label} size="sm" onClick={() => void safely(() => saveCrm(p.at))}>
+              {p.label}
+            </Button>
+          ))}
+          {lead.follow_up_at && (
+            <Button size="sm" onClick={() => void safely(() => saveCrm(null))}>
+              Xong, bỏ lịch hẹn
+            </Button>
           )}
-          <div className="activity-history">
-            {detail.events
-              .slice()
-              .reverse()
-              .map((ev) => (
-                <div key={ev.id} className="activity-row">
-                  <time>{formatExactTime(ev.created_at)}</time> · {EVENT_LABELS[ev.kind] ?? ev.kind}
-                </div>
-              ))}
-          </div>
-          <div className="inline-prompt-actions">
-            <Button size="sm" onClick={() => void safely(handleBlockAuthorDirect)}>
-              Chặn tác giả ở mọi radar
-            </Button>
-            <Select
-              aria-label="Đổi trạng thái tin"
-              value={lead.status}
-              onChange={(e) => {
-                const next = e.target.value as LeadStatus;
-                void safely(async () => {
-                  const updated = await api.leadSetStatus(lead.id, next);
-                  setDetail(updated);
-                  onUpdated();
-                });
-              }}
-            >
-              {(Object.keys(LEAD_STATUS_LABELS) as LeadStatus[])
-                .filter((st) => st !== "viewed")
-                .map((st) => (
-                  <option key={st} value={st}>
-                    Trạng thái: {LEAD_STATUS_LABELS[st]}
-                  </option>
-                ))}
-            </Select>
-          </div>
         </div>
-      </details>
+        <div className="crm-grid">
+          <label>
+            <span className="field-hint">Nhãn (cách nhau dấu phẩy)</span>
+            <Input
+              type="text"
+              placeholder="khách nét, gọi chiều nay"
+              aria-label="Nhãn cơ hội"
+              value={tagsInput}
+              onChange={(e) => {
+                setTagsInput(e.target.value);
+                draft({ tags: e.target.value });
+              }}
+            />
+          </label>
+          <label>
+            <span className="field-hint">Hoặc chọn giờ cụ thể</span>
+            <Input
+              ref={followRef}
+              type="datetime-local"
+              aria-label="Nhắc liên hệ lại"
+              value={followUpInput}
+              onChange={(e) => {
+                setFollowUpInput(e.target.value);
+                draft({ follow: e.target.value });
+              }}
+            />
+          </label>
+          <Button variant="primary" onClick={() => void safely(() => saveCrm())}>
+            Lưu ghi chú
+          </Button>
+        </div>
+        <div className="ld-history">
+          {detail.events
+            .slice()
+            .reverse()
+            .map((ev) => (
+              <div key={ev.id} className="activity-row">
+                <time>{formatExactTime(ev.created_at)}</time> · {EVENT_LABELS[ev.kind] ?? ev.kind}
+              </div>
+            ))}
+          <div>
+            Đánh giá bởi {lead.decided_by === "rule" ? "bộ luật tự động" : "AI"} · radar phiên bản v{lead.radar_version}
+            {lead.notified_at ? ` · đã gửi thông báo lúc ${formatExactTime(lead.notified_at)}` : ""}
+          </div>
+          {lead.also_seen_in.map((dup) => (
+            <div key={`${dup.source_id}-${dup.captured_at}`}>
+              Cũng ở {dup.source_name} ({formatRelativeTime(dup.captured_at)})
+            </div>
+          ))}
+        </div>
+      </section>
 
-      <div className="triage-bar" role="toolbar" aria-label="Quyết định cho tin này">
+      <section className="ld-feedback" aria-label="Phản hồi cho radar">
+        <span className="ld-feedback-q">Radar đánh giá tin này đúng không?</span>
         <Button
+          size="sm"
           variant={lead.feedback_label === "correct" ? "success" : "default"}
           disabled={busy}
           onClick={() => void safely(() => handleFeedback("correct"))}
@@ -694,7 +792,7 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
           Đúng <Kbd k="D" />
         </Button>
         <div className="wrong-menu">
-          <Button disabled={busy} aria-expanded={wrongMenuOpen} onClick={() => setWrongMenuOpen((v) => !v)}>
+          <Button size="sm" disabled={busy} aria-expanded={wrongMenuOpen} onClick={() => setWrongMenuOpen((v) => !v)}>
             Sai <Kbd k="S" /> ▾
           </Button>
           {wrongMenuOpen && (
@@ -708,18 +806,8 @@ export const LeadDetailPanel: React.FC<LeadDetailPanelProps> = ({
             </div>
           )}
         </div>
-        <Button disabled={busy} onClick={skipLead}>
-          Bỏ qua <Kbd k="B" />
-        </Button>
-        <Button
-          variant={lead.status === "contacted" ? "success" : "primary"}
-          disabled={busy}
-          className="triage-primary"
-          onClick={markContacted}
-        >
-          Đã liên hệ <Kbd k="L" />
-        </Button>
-      </div>
+        <span className="field-hint">Phản hồi được ghi nhận làm ví dụ cho lần chấm sau</span>
+      </section>
     </div>
   );
 };

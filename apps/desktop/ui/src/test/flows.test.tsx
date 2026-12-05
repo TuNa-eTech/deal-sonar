@@ -9,16 +9,17 @@ import {
   resetMockBackend,
   setMockHealth,
 } from "../lib/mockBackend";
+import { sidebarItem } from "./sidebar";
 
 describe("Radar setup and UX flows", () => {
   it("chooses a source with AI, saves a draft and previews before the user's activation", async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
 
     // Open Radar Wizard
-    await user.click(screen.getAllByRole("button", { name: "+ Tạo radar" })[0]!);
+    await user.click(screen.getAllByRole("button", { name: "Tạo radar" })[0]!);
     const dialog = await screen.findByRole("dialog", { name: "Trình tạo và sửa Radar" });
 
     // Step 1: Open detailed setup and select template
@@ -94,8 +95,8 @@ describe("Radar setup and UX flows", () => {
   it("stays on setup without creating a draft when AI finds no suitable group", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
-    await user.click(screen.getAllByRole("button", { name: "+ Tạo radar" })[0]!);
+    await screen.findByRole("heading", { name: "Hộp tin" });
+    await user.click(screen.getAllByRole("button", { name: "Tạo radar" })[0]!);
     const dialog = await screen.findByRole("dialog", { name: "Trình tạo và sửa Radar" });
     await user.type(within(dialog).getByLabelText("Mô tả nhu cầu"), "Tìm người cần mua đàn piano cho phòng thu ở Huế");
     await user.click(within(dialog).getByRole("button", { name: "Tạo & xem thử với AI" }));
@@ -108,7 +109,7 @@ describe("Radar setup and UX flows", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
 
     // 1. Test Lead feedback ("Sai ▾" -> "Người cùng nghề…" -> "Chặn luôn tác giả này") & inline field edit in Inbox
     const inlineEditBtns = await screen.findAllByTitle("Bấm để sửa tay trường này");
@@ -135,7 +136,7 @@ describe("Radar setup and UX flows", () => {
     expect((fbCall!.args.input as { block_author: boolean }).block_author).toBe(true);
 
     // 2. Navigate to Bảng tin (Dynamic CRM Table)
-    await user.click(screen.getByRole("tab", { name: "Bảng tin" }));
+    await user.click(sidebarItem("Bảng tin"));
     await screen.findByRole("heading", { name: /Bảng tin/i });
 
     await user.selectOptions(screen.getByLabelText("Chọn Radar cho Bảng tin"), screen.getByLabelText("Chọn Radar cho Bảng tin").querySelectorAll("option")[1]!.value);

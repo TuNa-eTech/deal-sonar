@@ -1,75 +1,128 @@
+/* DealSora design system: modern macOS minimal. Neutral ground, one signal colour (accent),
+ * hairlines instead of shadows, type does the work. Source: DealSora tokens.json.
+ * Role tokens (--bg-*, --text-*, --primary*, ...) keep their names so screens need no rewrite. */
 :root {
   color-scheme: light;
-  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
-  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+
+  /* DealSora raw palette — light */
+  --ds-bg: #fafaf9;
+  --ds-surface: #ffffff;
+  --ds-surface-sunken: #f3f4f2;
+  --ds-line: #e6e7e4;
+  --ds-line-strong: #8e928b;
+  --ds-ink: #111213;
+  --ds-ink-muted: #5c6066;
+  --ds-ink-inverse: #ffffff;
+  --ds-accent: #0f7b63;
+  --ds-on-accent: #ffffff;
+  --ds-accent-soft: #e6f3ee;
+  --ds-accent-ink: #0a5a48;
+  --ds-heat: #c2410c;
+  --ds-heat-soft: #fcede4;
+  --ds-warn: #8a5a00;
+  --ds-warn-soft: #fbf3dd;
+  --ds-danger: #b42318;
+  --ds-danger-soft: #fdecea;
+  --ds-sidebar: rgba(234, 234, 236, 0.92);
+  --ds-sidebar-selected: rgba(0, 0, 0, 0.08);
+  --ds-window-border: rgba(0, 0, 0, 0.14);
+  --ds-shadow-pop: 0 8px 24px rgba(17, 18, 19, 0.12);
+  --ds-shadow-window: 0 20px 60px rgba(0, 0, 0, 0.22);
+  --traffic-close: #ff5f57;
+  --traffic-minimize: #febc2e;
+  --traffic-zoom: #28c840;
+
+  /* Spacing — 4px grid (DealSora space-1 … space-12), old names kept as aliases */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 32px; --space-2xl: 48px; --space-3xl: 64px; --space-4xl: 96px;
+  --control-height: 28px; --control-height-sm: 22px; --toolbar-height: 52px;
+
+  /* Type — macOS scale: display 34, title-1 26, title-2 17, title-3 15, body 13, small 12, caption 11 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --font-display: var(--font-sans); --font-body: var(--font-sans); --font-outlier: var(--font-mono);
+  --text-xs: 11px; --text-sm: 12px; --text-md: 13px; --text-lg: 15px; --text-xl: 17px; --text-2xl: 26px; --text-3xl: 34px;
+  --text-display-s: 26px; --text-display: 26px; --text-section: 17px; --text-title: 15px; --text-lead: 13px;
+  --tracking-display: -0.02em; --display-weight: 700;
+
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --color-error: oklch(52% 0.19 27); --color-success: oklch(50% 0.12 150);
-  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --dur-micro: 120ms; --dur-short: 200ms; --dur-long: 360ms;
+  --container: 1440px; --gutter: 32px; --gap-columns: 24px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  --color-paper: oklch(96% 0.011 85); --color-paper-2: oklch(99.5% 0.005 85); --color-paper-3: oklch(92% 0.016 85);
-  --color-ink: oklch(18% 0.006 60); --color-ink-2: oklch(28% 0.008 60); --color-muted: oklch(44% 0.012 60); --color-rule: oklch(88% 0.013 85);
-  --color-accent: oklch(70% 0.19 40); --color-accent-ink: oklch(18% 0.006 60); --color-accent-soft: oklch(91% 0.05 50); --color-focus: oklch(60% 0.19 40);
-  --color-green: oklch(48% 0.11 150); --color-green-soft: oklch(92% 0.04 150);
-  --color-contour: oklch(62% 0.07 58); --color-water: oklch(60% 0.05 232); --color-hedge: oklch(50% 0.1 150);
-  --color-grid: oklch(90% 0.014 85); --color-grid-strong: oklch(85% 0.018 85); --color-sheet: oklch(99.3% 0.004 85);
-  --font-display: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; --font-body: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-outlier: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --radius-card: 10px; --radius-entry: 14px; --radius-pill: 6px; --rule-hair: 1px;
-  --shadow-card: 0 1px 2px oklch(18% 0.006 60 / 0.08), 0 14px 28px -16px oklch(18% 0.006 60 / 0.28);
-  --shadow-lift: 0 1px 1px oklch(18% 0.006 60 / 0.1), 0 2px 4px -1px oklch(18% 0.006 60 / 0.1), 0 24px 44px -20px oklch(18% 0.006 60 / 0.42);
-  --tracking-display: -0.035em; --display-weight: 600;
+
+  /* Radius */
+  --radius-sm: 5px; --radius-md: 7px; --radius-lg: 10px; --radius-window: 12px; --radius-pill: 999px;
+  --radius-card: 10px; --radius-entry: 7px; --rule-hair: 1px;
+
+  /* Legacy raw names some components still read */
+  --color-paper: var(--ds-bg); --color-paper-2: var(--ds-surface); --color-paper-3: var(--ds-surface-sunken);
+  --color-ink: var(--ds-ink); --color-ink-2: var(--ds-ink); --color-muted: var(--ds-ink-muted); --color-rule: var(--ds-line);
+  --color-accent: var(--ds-accent); --color-accent-ink: var(--ds-accent-ink); --color-accent-soft: var(--ds-accent-soft); --color-focus: var(--ds-accent);
+  --color-green: var(--ds-accent); --color-green-soft: var(--ds-accent-soft);
+  --color-error: var(--ds-danger); --color-success: var(--ds-accent);
+
+  /* Role tokens */
+  --bg-canvas: var(--ds-bg);
+  --bg-surface: var(--ds-surface);
+  --bg-subtle: var(--ds-surface-sunken);
+  --bg-sidebar: var(--ds-sidebar);
+  --bg-sidebar-hover: var(--ds-sidebar-selected);
+  --bg-sidebar-active: var(--ds-sidebar-selected);
+  --border: var(--ds-line);
+  --border-strong: var(--ds-line-strong);
+  --text-main: var(--ds-ink);
+  --text-primary: var(--ds-ink);
+  --text-secondary: var(--ds-ink-muted);
+  --text-muted: var(--ds-ink-muted);
+  --primary: var(--ds-accent);
+  --primary-hover: var(--ds-accent-ink);
+  --primary-soft: var(--ds-accent-soft);
+  --primary-ink: var(--ds-accent-ink);
+  --on-primary: var(--ds-on-accent);
+  --on-dark: var(--ds-ink-inverse);
+  --heat: var(--ds-heat);
+  --heat-soft: var(--ds-heat-soft);
+  --success: var(--ds-accent-ink);
+  --success-soft: var(--ds-accent-soft);
+  --warning: var(--ds-warn);
+  --warning-soft: var(--ds-warn-soft);
+  --danger: var(--ds-danger);
+  --danger-soft: var(--ds-danger-soft);
+  --danger-hover: var(--ds-danger);
+  --overlay: rgba(17, 18, 19, 0.32);
+  --shadow-sm: none;
+  --shadow-pop: var(--ds-shadow-pop);
+  --shadow-lg: var(--ds-shadow-window);
+  --shadow-card: none;
+  --shadow-lift: var(--ds-shadow-pop);
 }
 
-:root {
- --bg-canvas: var(--color-paper-2);
- --bg-surface: var(--color-paper-2);
- --bg-subtle: var(--color-paper);
- --bg-sidebar: var(--color-paper);
- --bg-sidebar-hover: var(--color-paper-3);
- --bg-sidebar-active: var(--color-accent-soft);
- --border: var(--color-rule);
- --border-strong: oklch(58% 0.012 60);
- --text-main: var(--color-ink);
- --text-secondary: oklch(37% 0.012 60);
- --text-muted: var(--color-muted);
- --primary: var(--color-accent);
- --primary-hover: oklch(65% 0.18 40);
- --primary-soft: var(--color-accent-soft);
- --primary-ink: var(--color-accent-ink);
- --on-dark: var(--color-paper-2);
- --success: oklch(38% 0.09 150);
- --success-soft: var(--color-green-soft);
- --warning: oklch(39% 0.09 65);
- --warning-soft: oklch(94% 0.06 85);
- --danger: oklch(46% 0.17 27);
- --danger-soft: oklch(95% 0.025 27);
- --danger-hover: oklch(39% 0.14 27);
- --overlay: oklch(18% 0.006 60 / 0.38);
- --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px;
- --shadow-sm: none;
- --shadow-lg: 0 20px 64px oklch(18% 0.006 60 / 0.16);
-}
-
-/* Dark mode: many users scan groups in the evening. Only the palette changes; roles stay. */
 @media (prefers-color-scheme: dark) {
- :root:not([data-theme="light"]) {
-  color-scheme: dark;
-  --color-paper: oklch(21% 0.008 60); --color-paper-2: oklch(18% 0.007 60); --color-paper-3: oklch(27% 0.01 60);
-  --color-ink: oklch(94% 0.008 85); --color-ink-2: oklch(86% 0.01 85); --color-muted: oklch(70% 0.012 70); --color-rule: oklch(31% 0.01 60);
-  --color-accent-soft: oklch(32% 0.07 45); --color-focus: oklch(74% 0.17 45);
-  --color-green-soft: oklch(30% 0.05 150);
-  --border-strong: oklch(48% 0.012 60);
-  --text-secondary: oklch(80% 0.01 80);
-  --primary-hover: oklch(75% 0.17 42);
-  --success: oklch(74% 0.13 150);
-  --warning: oklch(82% 0.11 80);
-  --warning-soft: oklch(31% 0.05 75);
-  --danger: oklch(72% 0.16 27);
-  --danger-soft: oklch(29% 0.06 27);
-  --danger-hover: oklch(78% 0.14 27);
-  --overlay: oklch(0% 0 0 / 0.55);
-  --shadow-lg: 0 20px 64px oklch(0% 0 0 / 0.5);
- }
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ds-bg: #0e0f10;
+    --ds-surface: #16181a;
+    --ds-surface-sunken: #1d2022;
+    --ds-line: #2a2d30;
+    --ds-line-strong: #6b7178;
+    --ds-ink: #f2f3f1;
+    --ds-ink-muted: #a3a8ae;
+    --ds-ink-inverse: #111213;
+    --ds-accent: #3fc79f;
+    --ds-on-accent: #062a20;
+    --ds-accent-soft: #12302a;
+    --ds-accent-ink: #7fe0c2;
+    --ds-heat: #f08a5d;
+    --ds-heat-soft: #3a2015;
+    --ds-warn: #e5b54a;
+    --ds-warn-soft: #33290f;
+    --ds-danger: #f2877e;
+    --ds-danger-soft: #3a1714;
+    --ds-sidebar: rgba(36, 38, 41, 0.92);
+    --ds-sidebar-selected: rgba(255, 255, 255, 0.10);
+    --ds-window-border: rgba(255, 255, 255, 0.14);
+    --ds-shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.55);
+    --ds-shadow-window: 0 20px 60px rgba(0, 0, 0, 0.6);
+    --overlay: rgba(0, 0, 0, 0.55);
+  }
 }

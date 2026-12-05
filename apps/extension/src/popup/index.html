@@ -3,31 +3,54 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content="Trợ lý quét nhóm Facebook của DealSonar." />
     <title>DealSonar, trợ lý quét nhóm</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main class="panel-shell">
-      <div class="panel-top">
       <header class="header">
-        <div class="brand"><span class="brand-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg></span><div><h1>DealSonar</h1><p>Trợ lý quét nhóm Facebook</p></div></div>
-        <span id="ext-version" class="version-pill">v0.2.0</span>
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M16 28a12 12 0 1 1 12-12"/><path d="M16 22a6 6 0 1 1 6-6"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/><path d="M16 16l9-9"/></svg>
+        <h1>DealSonar</h1>
+        <span id="ext-version" class="version">v0.2.0</span>
+        <span class="lamp-wrap conn-pill" role="status" aria-label="Kết nối DealSonar Desktop"><span id="desktop-lamp" class="lamp"></span><span id="desktop-status-text">Đang kiểm tra…</span></span>
       </header>
 
-      <section class="connection-card" aria-label="Trạng thái kết nối">
-        <div class="status-row"><span class="status-label">DealSonar Desktop</span><span class="lamp-wrap"><span id="desktop-lamp" class="lamp"></span><span id="desktop-status-text">Đang kiểm tra…</span></span></div>
-        <div id="desktop-help" class="help-box error hidden"><div id="desktop-help-msg"></div><div class="help-actions"><button id="btn-open-desktop" type="button">Kết nối Desktop</button><button id="btn-reconnect" type="button">Thử lại</button></div></div>
-        <div class="status-row"><span class="status-label">Facebook</span><span id="fb-session-badge" class="badge warn">Đang kiểm tra…</span></div>
-        <div id="fb-session-help" class="help-box hidden"><div id="fb-session-msg"></div><div id="fb-session-actions" class="help-actions hidden"><button id="btn-open-fb" type="button">Mở Facebook</button></div></div>
-      </section>
-      </div>
-
-      <div class="panel-content">
+      <div id="desktop-help" class="help-box error hidden"><div id="desktop-help-msg"></div><div class="help-actions"><button id="btn-open-desktop" type="button">Kết nối Desktop</button><button id="btn-reconnect" type="button">Thử lại</button></div></div>
       <p id="panel-error" class="help-box error hidden" role="alert"></p>
 
+      <section id="group-context-card" class="card group-card hidden" aria-label="Group đang mở">
+        <div class="group-label">Group đang mở</div>
+        <div id="group-context-name" class="group-name"></div>
+        <div id="group-context-meta" class="group-meta"></div>
+        <div id="group-action-container"><button id="btn-follow-group" class="primary" type="button">Theo dõi group này</button><span id="badge-following-group" class="followed-badge hidden">Đang theo dõi ✓</span></div>
+      </section>
+
+      <section class="rows" aria-label="Trạng thái kết nối">
+        <div class="row">
+          <span class="row-dot" aria-hidden="true"></span>
+          <div class="row-main"><div class="row-title">Phiên Facebook</div><div class="row-meta">Trên trình duyệt Chrome này</div></div>
+          <span id="fb-session-badge" class="badge warn">Đang kiểm tra…</span>
+        </div>
+        <div id="fb-session-help" class="help-box hidden"><div id="fb-session-msg"></div><div id="fb-session-actions" class="help-actions hidden"><button id="btn-open-fb" type="button">Mở Facebook</button></div></div>
+
+        <div class="row">
+          <svg class="row-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <div class="row-main"><h2 id="automatic-title" class="row-title">Quét tự động</h2><p id="stat-next-crawl" class="row-meta">Đã tắt, chỉ quét khi bạn yêu cầu</p></div>
+          <label class="switch"><input id="automatic-scanning" type="checkbox" role="switch" aria-labelledby="automatic-title" /><span aria-hidden="true"></span></label>
+        </div>
+
+        <div class="row row-wrap">
+          <svg class="row-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
+          <div class="row-main"><div class="row-title">Tạm dừng thu bài</div><p id="pause-status-label" class="row-meta">Tạm dừng quét</p></div>
+          <div id="pause-active-controls" class="btn-row"><button id="btn-pause-1h" class="small" type="button">Dừng 1 giờ</button><button id="btn-pause-indef" class="small" type="button">Dừng đến khi bật lại</button></div>
+          <div id="pause-resumed-controls" class="btn-row hidden"><button id="btn-resume" class="small" type="button">Tiếp tục quét</button></div>
+        </div>
+      </section>
+
       <section class="scan-card" aria-labelledby="scan-title">
-        <h2 id="scan-title">Quét nhanh</h2>
+        <h2 id="scan-title" class="overline">Quét nhanh</h2>
         <label for="scan-source">Nhóm cần quét</label>
         <select id="scan-source" aria-describedby="scan-scope"><option value="">Đang tìm nhóm…</option></select>
         <p id="scan-scope" class="scan-scope">Mở một nhóm Facebook hoặc chọn nhóm đã theo dõi.</p>
@@ -47,19 +70,10 @@
             <p id="scan-options-feedback" class="option-help" role="status" aria-live="polite">Tự lưu cho những lần quét sau.</p>
           </div>
         </details>
-        <button id="btn-scan-now" class="scan-button" type="button" disabled>Quét ngay</button>
-        <p id="scan-feedback" class="scan-feedback" role="status" aria-live="polite">Đang kiểm tra kết nối…</p>
-      </section>
-
-      <section id="group-context-card" class="card group-card hidden" aria-label="Nhóm đang xem">
-        <div class="group-label">Bạn đang xem</div>
-        <div id="group-context-name" class="group-name"></div>
-        <div id="group-context-meta" class="group-meta"></div>
-        <div id="group-action-container"><button id="btn-follow-group" type="button">Theo dõi group này</button><span id="badge-following-group" class="followed-badge hidden">Đang theo dõi ✓</span></div>
       </section>
 
       <section aria-labelledby="activity-title">
-        <div class="section-heading"><h2 id="activity-title">Hoạt động</h2><span>Cập nhật trực tiếp</span></div>
+        <h2 id="activity-title" class="overline">Hoạt động</h2>
         <div class="stats-grid">
           <div class="stat-item"><div class="stat-title">Quét gần nhất</div><div id="stat-last-crawl" class="stat-value">Chưa quét</div></div>
           <div class="stat-item"><div class="stat-title">Đang theo dõi</div><div id="stat-groups-count" class="stat-value">0 nhóm</div></div>
@@ -69,13 +83,10 @@
         <div id="last-scan-result" class="result hidden" role="status"></div>
       </section>
 
-
-      <section class="card" aria-labelledby="automatic-title">
-        <div class="auto-row"><div><h2 id="automatic-title" class="card-title">Quét tự động</h2><p class="muted">Quét nền theo lịch từ Desktop</p></div><label class="switch"><input id="automatic-scanning" type="checkbox" role="switch" aria-label="Quét tự động" /><span aria-hidden="true"></span></label></div>
-        <p id="stat-next-crawl" class="schedule-note">Đã tắt, chỉ quét khi bạn yêu cầu</p>
-        <details class="pause-details"><summary>Tạm dừng &amp; khôi phục</summary><p id="pause-status-label" class="muted">Tạm dừng quét</p><div id="pause-active-controls" class="btn-row"><button id="btn-pause-1h" type="button">Dừng 1 giờ</button><button id="btn-pause-indef" type="button">Dừng đến khi bật lại</button></div><div id="pause-resumed-controls" class="btn-row hidden"><button id="btn-resume" type="button" class="primary">Tiếp tục quét</button></div></details>
-      </section>
-      <footer>Quét tại trình duyệt, xử lý trong DealSonar Desktop.</footer>
+      <div class="actions">
+        <p id="scan-feedback" class="scan-feedback" role="status" aria-live="polite">Đang kiểm tra kết nối…</p>
+        <button id="btn-scan-now" class="scan-button" type="button" disabled>Quét ngay</button>
+        <footer>Quét tại trình duyệt, xử lý trong DealSonar Desktop.</footer>
       </div>
     </main>
     <script type="module" src="./main.ts"></script>

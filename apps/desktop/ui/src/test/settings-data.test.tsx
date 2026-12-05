@@ -48,7 +48,7 @@ async function saveRetention(days: number) {
 describe("Settings › Dữ liệu", () => {
   it("labels the retention input with the 7–90 range and the 30-day default", async () => {
     await renderData();
-    expect(retentionInput()).toHaveValue(30);
+    expect(retentionInput()).toHaveValue("30");
   });
 
   it("disables purge while the retention draft is unsaved", async () => {

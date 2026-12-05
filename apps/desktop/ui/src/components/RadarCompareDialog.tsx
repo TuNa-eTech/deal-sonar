@@ -57,7 +57,8 @@ function SidePicker(props: {
 }) {
   const { name, radars, radarId, version, detail, onRadar, onVersion } = props;
   return (
-    <div>
+    <div className="radar-compare-side">
+      <span className="radar-compare-tag" aria-hidden="true">{name}</span>
       <Field label={`Radar ${name}`} htmlFor={`compare-radar-${name}`}>
         <Select
           id={`compare-radar-${name}`}
@@ -92,27 +93,27 @@ function SidePicker(props: {
 
 function ItemCard({ item }: { item: CompareItem }) {
   return (
-    <li className="card" style={{ padding: 12, marginBottom: 8, listStyle: "none" }}>
-      <p style={{ margin: "0 0 6px" }}>
+    <li className="radar-compare-item">
+      <p className="radar-compare-byline">
         <strong>{item.author_name || "Bài đã quét"}</strong>
         {item.source_name ? ` · ${item.source_name}` : ""}
       </p>
       {item.post_text && (
-        <blockquote style={{ margin: "0 0 8px" }}>
+        <blockquote className="radar-compare-quote">
           {item.post_text.length > 220 ? `${item.post_text.slice(0, 220)}…` : item.post_text}
         </blockquote>
       )}
-      <p style={{ margin: "0 0 6px" }}>{item.reason}</p>
-      <div className="toolbar-row">
-        <Badge tone={item.left.verdict === "match" ? "success" : undefined}>
+      <p className="radar-compare-reason">{item.reason}</p>
+      <div className="radar-compare-chips">
+        <Badge tone={item.left.verdict === "match" ? "success" : "neutral"}>
           A: {item.left.verdict === "match" ? "khớp" : "không khớp"} {percent(item.left.score)}
         </Badge>
-        <Badge tone={item.right.verdict === "match" ? "success" : undefined}>
+        <Badge tone={item.right.verdict === "match" ? "success" : "neutral"}>
           B: {item.right.verdict === "match" ? "khớp" : "không khớp"} {percent(item.right.score)}
         </Badge>
       </div>
       {item.field_changes.length > 0 && (
-        <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+        <ul className="radar-compare-fields">
           {item.field_changes.map((c) => (
             <li key={c.key}>
               {c.label}: «{showField(c.before)}» → «{showField(c.after)}»
@@ -217,8 +218,9 @@ export const RadarCompareDialog: React.FC<Props> = ({ radars, initialLeftId, onC
     : [];
 
   return (
-    <Modal label="So sánh biến thể Radar" size="lg">
+    <Modal label="So sánh biến thể Radar" size="lg" className="radar-dialog radar-compare">
       <ModalHeader>
+        <div className="radar-crumb">Radar / So sánh</div>
         <h2>So sánh hai định nghĩa Radar</h2>
       </ModalHeader>
       <ModalBody>
@@ -226,7 +228,7 @@ export const RadarCompareDialog: React.FC<Props> = ({ radars, initialLeftId, onC
           Chấm cùng một tập bài bằng hai định nghĩa. Đây chỉ là xem thử: không tạo cơ hội thật, không
           gửi thông báo và không đổi Radar nào.
         </p>
-        <div className="toolbar-row">
+        <div className="radar-compare-sides">
           <SidePicker
             name="A"
             radars={radars}
@@ -247,11 +249,11 @@ export const RadarCompareDialog: React.FC<Props> = ({ radars, initialLeftId, onC
           />
         </div>
 
-        <fieldset>
+        <fieldset className="radar-dialog-box">
           <legend>Tập bài chung: bài gần nhất của các group · đã chọn {sourceIds.length}</legend>
           {candidateSources.length === 0 && <p className="field-hint">Hai radar chưa chọn group nào.</p>}
           {candidateSources.map((s) => (
-            <label key={s.id} style={{ display: "block" }}>
+            <label key={s.id} className="radar-check-row">
               <input
                 type="checkbox"
                 aria-label={`Group ${s.name}`}
@@ -265,11 +267,11 @@ export const RadarCompareDialog: React.FC<Props> = ({ radars, initialLeftId, onC
           ))}
         </fieldset>
 
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert" className="health-banner danger">{error}</p>}
 
         {result && (
-          <section aria-label="Kết quả so sánh">
-            <h3>Kết quả</h3>
+          <section aria-label="Kết quả so sánh" className="radar-compare-result">
+            <div className="radar-label">Kết quả</div>
             <p>
               A: {result.left.radar_name} v{result.left.version} · B: {result.right.radar_name} v
               {result.right.version} · {result.post_ids.length} bài
@@ -285,7 +287,7 @@ export const RadarCompareDialog: React.FC<Props> = ({ radars, initialLeftId, onC
                   : `Hai định nghĩa khác nhau ở: ${diffNotes.join(", ")}.`}
               </p>
             )}
-            <div className="toolbar-row">
+            <div className="radar-compare-chips">
               <Badge tone="success">Mới khớp {result.counts.newly_matched}</Badge>
               <Badge tone="warning">Hết khớp {result.counts.no_longer_matched}</Badge>
               <Badge>Đổi trường {result.counts.fields_changed}</Badge>
@@ -297,11 +299,11 @@ export const RadarCompareDialog: React.FC<Props> = ({ radars, initialLeftId, onC
               const items = result.items.filter((i) => i.change === change);
               if (items.length === 0) return null;
               return (
-                <details key={change} open={open}>
+                <details key={change} open={open} className="radar-compare-section">
                   <summary>
                     {title} ({items.length})
                   </summary>
-                  <ul style={{ padding: 0 }}>
+                  <ul className="radar-compare-list">
                     {items.map((item) => (
                       <ItemCard key={item.post_id} item={item} />
                     ))}

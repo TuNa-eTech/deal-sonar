@@ -1,7 +1,7 @@
 import { AppIcon } from "./AppIcon";
 import React, { useCallback, useEffect, useState } from "react";
 import {UndoCenter,clearUndo} from "./components/UndoCenter";
-import { useWorkspace, useDialogAccessibility, clearWorkspace, saveWorkspace } from "./lib/workspace";
+import { useWorkspace, useDialogAccessibility, clearWorkspace } from "./lib/workspace";
 import { api, onDesktopEvent } from "./lib/api";
 import type {
   HealthStatus,
@@ -17,6 +17,7 @@ import { Heartbeat, isWatching } from "./components/Heartbeat";
 import { GoalOnboarding as OnboardingModal } from "./components/GoalOnboarding";
 import { RadarWizard } from "./components/RadarWizard";
 import { InboxScreen } from "./screens/InboxScreen";
+import { TodayScreen } from "./screens/TodayScreen";
 import { LeadTableScreen } from "./screens/LeadTableScreen";
 import { RadarsScreen } from "./screens/RadarsScreen";
 import { SourcesScreen } from "./screens/SourcesScreen";
@@ -27,6 +28,7 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { Button } from "./components/ui";
 
 export type ScreenKey =
+  | "today"
   | "inbox"
   | "table"
   | "contacts"
@@ -36,66 +38,74 @@ export type ScreenKey =
   | "settings"
   | "health";
 
-type AreaKey = "leads" | "radars" | "system";
+type NavKey = ScreenKey | "notifications";
 
 /**
- * Three areas instead of eight screens: work the leads, set up what to hunt, keep the
- * machine running. The first screen of each area is where the sidebar lands.
+ * One flat macOS-style sidebar in three groups: work the leads, set up what to hunt, keep the
+ * machine running. Every screen is one click away; there are no second-level tabs.
  */
-const AREAS: Record<AreaKey, { label: string; icon: string; screens: Array<{ key: ScreenKey; label: string }> }> = {
-  leads: {
+const NAV_GROUPS: Array<{ label: string; items: Array<{ key: NavKey; label: string; icon: string }> }> = [
+  {
     label: "Cơ hội",
-    icon: "inbox",
-    screens: [
-      { key: "inbox", label: "Xử lý tin" },
-      { key: "table", label: "Bảng tin" },
-      { key: "contacts", label: "Liên hệ" },
+    items: [
+      { key: "today", label: "Hôm nay", icon: "today" },
+      { key: "inbox", label: "Hộp tin", icon: "inbox" },
+      { key: "table", label: "Bảng tin", icon: "table" },
+      { key: "contacts", label: "Liên hệ", icon: "contacts" },
     ],
   },
-  radars: {
+  {
     label: "Radar",
-    icon: "radars",
-    screens: [
-      { key: "radars", label: "Radar" },
-      { key: "sources", label: "Group" },
-      { key: "posts", label: "Bài đã thu" },
+    items: [
+      { key: "radars", label: "Radar", icon: "radars" },
+      { key: "sources", label: "Group", icon: "sources" },
+      { key: "posts", label: "Bài đã thu", icon: "posts" },
     ],
   },
-  system: {
+  {
     label: "Cài đặt",
-    icon: "settings",
-    screens: [
-      { key: "settings", label: "Cài đặt" },
-      { key: "health", label: "Kết nối" },
+    items: [
+      { key: "health", label: "Kết nối", icon: "health" },
+      { key: "notifications", label: "Thông báo", icon: "bell" },
+      { key: "settings", label: "Cài đặt", icon: "settings" },
     ],
   },
-};
+];
 
-const SCREEN_KEYS = Object.values(AREAS).flatMap((a) => a.screens.map((s) => s.key));
-const areaOf = (screen: ScreenKey): AreaKey =>
-  (Object.keys(AREAS) as AreaKey[]).find((k) => AREAS[k].screens.some((s) => s.key === screen)) ?? "leads";
+const SCREEN_KEYS: ScreenKey[] = ["today", "inbox", "table", "contacts", "radars", "sources", "posts", "settings", "health"];
+const IS_MAC = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent);
+const IN_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 /** Old links and saved state may still point at the retired "today" screen. */
 function resolveScreen(value: string): ScreenKey | null {
   if (value === "settings/notifications") return "settings";
-  if (value === "today") {
-    saveWorkspace("opportunity-queue", "due");
-    return "inbox";
-  }
   return (SCREEN_KEYS as string[]).includes(value) ? (value as ScreenKey) : null;
 }
 
 export const App: React.FC = () => {
   useDialogAccessibility();
   const [navigationOpen, setNavigationOpen] = useState(false);
-  const [storedScreen, setScreen] = useWorkspace<ScreenKey>("screen", resolveScreen(location.hash.slice(1)) ?? "inbox");
+  const [storedScreen, setScreen] = useWorkspace<ScreenKey>("screen", resolveScreen(location.hash.slice(1)) ?? "today");
   const [settingsSection, setSettingsSection] = useState(location.hash === "#settings/notifications" ? "notifications" : "ai");
-  const screen = resolveScreen(storedScreen) ?? "inbox";
-  const area = areaOf(screen);
+  const [settingsMount, setSettingsMount] = useState(0);
+  const screen = resolveScreen(storedScreen) ?? "today";
+  const activeNav: NavKey = screen === "settings" && settingsSection === "notifications" ? "notifications" : screen;
+  const openNav = (key: NavKey) => {
+    if (key === "notifications" || key === "settings") {
+      setSettingsSection(key === "notifications" ? "notifications" : "ai");
+      setSettingsMount((n) => n + 1);
+      setScreen("settings");
+      return;
+    }
+    setScreen(key);
+  };
   useEffect(() => {
     const onHash = () => {
       const next = resolveScreen(location.hash.slice(1));
-      if (next === "settings") setSettingsSection(location.hash === "#settings/notifications" ? "notifications" : "ai");
+      if (next === "settings" && location.hash === "#settings/notifications") {
+        setSettingsSection("notifications");
+        setSettingsMount((n) => n + 1);
+      }
       if (next) setScreen(next);
     };
     window.addEventListener("hashchange", onHash);
@@ -258,29 +268,47 @@ export const App: React.FC = () => {
   const activeSourceIds = new Set(active.flatMap(r => r.source_ids));
   const followedGroups = sources.filter(s => s.followed && s.state === "ok" && activeSourceIds.has(s.id)).length;
   const healthAllOk = isWatching(health, activeRadars, followedGroups);
-  const areaBadge: Record<AreaKey, React.ReactNode> = {
-    leads: unreadNewCount > 0 ? <span className="nav-badge" title="Tin chưa đọc" aria-label={`${unreadNewCount} tin chưa đọc`}>{unreadNewCount}</span> : null,
-    radars: <span className="nav-badge">{radars.filter((r) => r.status === "active").length}</span>,
-    system: <AppIcon name={healthAllOk ? "check" : "alert"} className={`connection-indicator ${healthAllOk ? "ok" : "err"}`} />,
+  const navCount: Partial<Record<NavKey, React.ReactNode>> = {
+    inbox: unreadNewCount > 0 ? <span className="nav-count" title="Tin chưa đọc" aria-label={`${unreadNewCount} tin chưa đọc`}>{unreadNewCount}</span> : null,
+    radars: activeRadars > 0 ? <span className="nav-count" aria-label={`${activeRadars} radar đang chạy`}>{activeRadars}</span> : null,
+    sources: followedGroups > 0 ? <span className="nav-count" aria-label={`${followedGroups} group đang theo dõi`}>{followedGroups}</span> : null,
+    health: healthAllOk ? null : <span className="nav-alert" role="img" aria-label="Có sự cố kết nối" />,
   };
+  const screenTitle = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.key === activeNav)?.label ?? "";
+  const followedTotal = sources.filter((s) => s.followed).length;
 
   return (
-    <div className="app-shell">
-      {/* Fixed Left Sidebar (`03-ux-flows.md §3`) */}
+    <div className={`app-shell ${IS_MAC && IN_TAURI ? "mac-overlay" : ""}`}>
       <aside className={`sidebar ${navigationOpen ? "navigation-open" : ""}`} aria-label="Điều hướng chính">
-        <div className="sidebar-brand">
-          <div className="sidebar-brand-title">
-            <AppIcon name="radar" className="brand-mark" />
-            <span>DealSonar</span>
-          </div>
-          <span className="nav-badge">
-            {license.plan === "pro" ? "Pro" : "Cá nhân"}
-          </span>
+        <div className="sidebar-titlebar" data-tauri-drag-region>
+          <span className="sidebar-brand-title" data-tauri-drag-region>DealSonar</span>
         </div>
 
-        <div className="sidebar-cta">
+        <nav className="sidebar-nav">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="nav-group">
+              <div className="nav-section-label">{group.label}</div>
+              {group.items.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`nav-item ${activeNav === item.key ? "active" : ""}`}
+                  aria-current={activeNav === item.key ? "page" : undefined}
+                  onClick={() => openNav(item.key)}
+                >
+                  <AppIcon name={item.icon} />
+                  <span className="nav-label">{item.label}</span>
+                  {navCount[item.key]}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
           <Button
-            variant="primary" block
+            variant="primary"
+            block
             onClick={() =>
               setWizardState({
                 open: true,
@@ -290,65 +318,21 @@ export const App: React.FC = () => {
               })
             }
           >
-            + Tạo radar
+            Tạo radar
           </Button>
-        </div>
-
-        <nav className="sidebar-nav">
-          {(Object.keys(AREAS) as AreaKey[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              className={`nav-item ${area === key ? "active" : ""}`}
-              aria-current={area === key ? "page" : undefined}
-              onClick={() => setScreen(AREAS[key].screens[0]!.key)}
-            >
-              <span className="nav-label">
-                <AppIcon name={AREAS[key].icon} />
-                {AREAS[key].label}
-              </span>
-              {areaBadge[key]}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-footer">
-          <div className="sidebar-local"><AppIcon name="device" /> Dữ liệu chỉ lưu trên máy này</div>
+          <Heartbeat health={health} followedGroups={followedGroups} activeRadars={activeRadars} onOpen={() => setScreen("health")} />
+          <div className="sidebar-plan">
+            <span>{license.plan === "pro" ? "Gói Pro" : "Gói cá nhân"}</span>
+            <span className="num">{followedTotal}/{license.limits.max_followed_groups} group</span>
+          </div>
         </div>
       </aside>
+      {navigationOpen && <div className="sidebar-scrim" onClick={() => setNavigationOpen(false)} aria-hidden="true" />}
 
-      {/* Main Content Area */}
       <div className="main-area">
-        <div className="workspace-bar">
+        <div className="workspace-bar" data-tauri-drag-region>
           <Button className="navigation-toggle" aria-label="Mở điều hướng" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(!navigationOpen)}><AppIcon name="menu" /></Button>
-          <div className="area-tabs" role="tablist" aria-label={AREAS[area].label} onKeyDown={event => {
-            const tabs = AREAS[area].screens;
-            const current = tabs.findIndex(tab => tab.key === screen);
-            const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-            const index = direction ? (current + direction + tabs.length) % tabs.length
-              : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : null;
-            if (index === null) return;
-            event.preventDefault();
-            setScreen(tabs[index]!.key);
-            event.currentTarget.querySelectorAll("button")[index]?.focus();
-          }}>
-            {AREAS[area].screens.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                role="tab"
-                id={`tab-${s.key}`}
-                aria-controls="workspace-panel"
-                tabIndex={screen === s.key ? 0 : -1}
-                aria-selected={screen === s.key}
-                className={`area-tab ${screen === s.key ? "active" : ""}`}
-                onClick={() => setScreen(s.key)}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <Heartbeat health={health} followedGroups={followedGroups} activeRadars={activeRadars} onOpen={() => setScreen("health")} />
+          <span className="workspace-title" data-tauri-drag-region>{screenTitle}</span>
         </div>
         <GlobalHealthBanner
           health={health}
@@ -389,7 +373,22 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        <main className={`screen-scroll screen-${screen}`}><div role="tabpanel" id="workspace-panel" aria-labelledby={`tab-${screen}`}>
+        <main className={`screen-scroll screen-${screen}`} aria-label={screenTitle}><div id="workspace-panel">
+          {screen === "today" && (
+            <TodayScreen
+              radars={radars}
+              health={health}
+              settings={settings}
+              refreshToken={refreshToken}
+              onOpenInbox={() => setScreen("inbox")}
+              onOpenTable={() => setScreen("table")}
+              onOpenHealth={() => setScreen("health")}
+              onOpenRadars={() => setScreen("radars")}
+              onCreateRadar={() => setWizardState({ open: true, template: null, editRadar: null, initialStep: 1 })}
+              onLeadChanged={() => void loadCoreData()}
+            />
+          )}
+
           {screen === "inbox" && (
             <InboxScreen
               radars={radars}
@@ -482,8 +481,9 @@ export const App: React.FC = () => {
 
           {screen === "settings" && (
             <SettingsScreen
-              key={settingsSection}
+              key={settingsMount}
               initialSection={settingsSection}
+              onSectionChange={setSettingsSection}
               settings={settings}
               license={license}
               onSettingsUpdated={setSettings}
@@ -494,7 +494,7 @@ export const App: React.FC = () => {
               }}
               onAllDataDeleted={() => {
                 clearWorkspace();clearUndo();
-                setScreen("inbox");
+                setScreen("today");
                 void loadCoreData();
               }}
             />
