@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { readWorkspace, saveWorkspace } from "../../lib/workspace";
 import { api } from "../../lib/api";
 import type { AiModelOption, AiProviderId, Channel, LicenseStatus, ProbeResult, Settings } from "../../types/ipc";
-import { FALLBACK_MODELS_BY_PROVIDER } from "./constants";
+import { FALLBACK_MODELS_BY_PROVIDER, SETTINGS_SECTIONS } from "./constants";
 
 export interface SettingsScreenProps {
   initialSection?: string;
@@ -14,6 +14,8 @@ export interface SettingsScreenProps {
   onLicenseUpdated: (l: LicenseStatus) => void;
   onReopenOnboarding: () => void;
   onAllDataDeleted: () => void;
+  /** Told when the user switches section, so the app's sidebar can follow. */
+  onSectionChange?: (section: string) => void;
 }
 
 export function useSettingsScreen({
@@ -24,11 +26,13 @@ export function useSettingsScreen({
   onLicenseUpdated,
   onReopenOnboarding,
   onAllDataDeleted,
+  onSectionChange,
 }: SettingsScreenProps) {
   const [draft, setDraft] = useState<Settings>(()=>({...settings,...readWorkspace<Partial<Settings>>("settings-draft",{})}));
   const baseline = useRef(settings);
   const [saving, setSaving] = useState(false);
-  const [section, setSection] = useState(initialSection);
+  const [section, setSectionState] = useState(initialSection);
+  const setSection = (next: string) => { setSectionState(next); onSectionChange?.(next); };
   const mergeSettings = (next:Settings, savedKeys:string[]=[]) => {
     const before=baseline.current;
     setDraft(current=>Object.fromEntries(Object.entries(next).map(([key,value])=>[key, savedKeys.includes(key)||JSON.stringify(current[key as keyof Settings])===JSON.stringify(before[key as keyof Settings])?value:current[key as keyof Settings]])) as unknown as Settings);
@@ -36,6 +40,12 @@ export function useSettingsScreen({
   };
   const dirtyKeys=(Object.keys(draft) as (keyof Settings)[]).filter(k=>JSON.stringify(draft[k])!==JSON.stringify(settings[k]));
   useEffect(()=>{saveWorkspace("settings-draft",Object.fromEntries(dirtyKeys.map(k=>[k,draft[k]])));},[draft,settings]);
+  const sectionKeys = (id: string) => SETTINGS_SECTIONS.find((x) => x.id === id)?.keys ?? [];
+  /** True when the group has edits that are not saved yet. */
+  const isSectionDirty = (id: string) => sectionKeys(id).some((k) => dirtyKeys.includes(k));
+  /** Puts one group's fields back to the saved values; other groups keep their edits. */
+  const revertSection = (id: string) =>
+    setDraft((d) => ({ ...d, ...Object.fromEntries(sectionKeys(id).map((k) => [k, settings[k]])) }));
   const [probes, setProbes] = useState<Record<AiProviderId, ProbeResult> | null>(null);
   const [probingAi, setProbingAi] = useState(false);
   const [customFastMode, setCustomFastMode] = useState(false);
@@ -130,6 +140,8 @@ export function useSettingsScreen({
     setSection,
     mergeSettings,
     dirtyKeys,
+    isSectionDirty,
+    revertSection,
     probes,
     setProbes,
     probingAi,

@@ -67,8 +67,8 @@ export function renderScanControls(status: PopupStatusSnapshot): void {
     : `Tab hiện tại, tối đa ${validOptions ? preferences.maxPosts : "—"} bài, ${preferences.maxScrollSteps} lần cuộn. Có thể dừng sớm.`;
   byId("scan-feedback").textContent = running ? "Đang đọc bài viết. Bạn có thể tiếp tục duyệt web."
     : !status.connected || !status.desktopAvailable ? "Mở DealSonar Desktop để bắt đầu."
-    : status.pause.paused || status.pause.requiresDesktopResume ? "Đang tạm dừng. Xem mục Tạm dừng & khôi phục."
-    : status.session.state !== "ok" ? "Kiểm tra phiên Facebook ở phần Kết nối."
+    : status.pause.paused || status.pause.requiresDesktopResume ? "Đang tạm dừng. Bật lại ở mục Tạm dừng thu bài."
+    : status.session.state !== "ok" ? "Kiểm tra mục Phiên Facebook ở trên."
     : !popupState.selectedSources.length ? "Mở một nhóm Facebook để bắt đầu."
     : !validOptions ? "Số bài từ 1–100, số lần cuộn từ 0–50."
     : popupState.optionsSaving ? "Đang lưu tùy chọn…"

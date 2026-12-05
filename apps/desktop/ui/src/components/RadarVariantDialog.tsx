@@ -132,16 +132,17 @@ export const RadarVariantDialog: React.FC<Props> = ({
   const scope = notify ? channelScopeOf(notify) : "default";
 
   return (
-    <Modal label="Tạo biến thể Radar" size="lg">
+    <Modal label="Tạo biến thể Radar" size="lg" className="radar-dialog radar-variant">
       <ModalHeader>
+        <div className="radar-crumb">Radar / Tạo biến thể</div>
         <h2>Tạo biến thể{draft ? ` từ “${draft.source_radar_name}”` : ""}</h2>
       </ModalHeader>
       <ModalBody>
         {!draft || !notify ? (
-          error ? <p role="alert">{error}</p> : <p>Đang chuẩn bị bản sao…</p>
+          error ? <p role="alert" className="health-banner danger">{error}</p> : <p className="field-hint">Đang chuẩn bị bản sao…</p>
         ) : (
           <>
-            <p className="field-hint">
+            <p className="radar-dialog-note">
               Biến thể là một Radar độc lập, lưu ở trạng thái bản nháp và chưa gửi thông báo cho tới
               khi bạn xem thử và bật. Tin cũ, lịch sử chấm và nhãn phản hồi vẫn thuộc Radar gốc;
               chỉnh sửa hay lưu trữ biến thể không ảnh hưởng Radar gốc.
@@ -158,13 +159,13 @@ export const RadarVariantDialog: React.FC<Props> = ({
               />
             </Field>
 
-            <fieldset>
+            <fieldset className="radar-dialog-box">
               <legend>
                 Nhóm nguồn · đã chọn {sourceIds.length} (theo dõi tối đa {maxGroups})
               </legend>
               {sources.length === 0 && <p className="field-hint">Chưa có group nào.</p>}
               {sources.map((s) => (
-                <label key={s.id} style={{ display: "block" }}>
+                <label key={s.id} className="radar-check-row">
                   <input
                     type="checkbox"
                     aria-label={`Nguồn ${s.name}`}
@@ -176,7 +177,7 @@ export const RadarVariantDialog: React.FC<Props> = ({
               ))}
             </fieldset>
 
-            <fieldset>
+            <fieldset className="radar-dialog-box">
               <legend>Kênh nhận tin</legend>
               <Select
                 aria-label="Phạm vi nhận thông báo của biến thể"
@@ -198,7 +199,7 @@ export const RadarVariantDialog: React.FC<Props> = ({
               </Select>
               {scope === "selected" &&
                 channels.map((c) => (
-                  <label key={c.id} style={{ display: "block" }}>
+                  <label key={c.id} className="radar-check-row">
                     <input
                       type="checkbox"
                       aria-label={`Kênh ${c.name}`}
@@ -218,7 +219,7 @@ export const RadarVariantDialog: React.FC<Props> = ({
                 ))}
             </fieldset>
 
-            <div className="toolbar-row">
+            <div className="radar-dialog-fields">
               <Field label="Chế độ thông báo" htmlFor="variant-mode">
                 <Select
                   id="variant-mode"
@@ -262,15 +263,15 @@ export const RadarVariantDialog: React.FC<Props> = ({
               </Field>
             </div>
 
-            <section aria-label="Phần sao chép giữ nguyên">
-              <strong>Sao chép nguyên từ Radar gốc</strong>
+            <section aria-label="Phần sao chép giữ nguyên" className="radar-dialog-copied">
+              <strong className="radar-label">Sao chép nguyên từ Radar gốc</strong>
               <p className="field-hint">
                 Sửa các phần này sau khi lưu, trong trình sửa Radar của biến thể.
               </p>
               <p>
                 Trường trích xuất ({draft.input.fields.length}):{" "}
                 {draft.input.fields.map((f) => (
-                  <Badge key={f.key} style={{ marginRight: 4 }}>
+                  <Badge key={f.key}>
                     {f.label}
                   </Badge>
                 ))}
@@ -284,7 +285,7 @@ export const RadarVariantDialog: React.FC<Props> = ({
               )}
             </section>
 
-            {error && <p role="alert">{error}</p>}
+            {error && <p role="alert" className="health-banner danger">{error}</p>}
           </>
         )}
       </ModalBody>

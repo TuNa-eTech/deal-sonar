@@ -10,6 +10,7 @@ import {
   resetMockBackend,
   setMockHealth,
 } from "../lib/mockBackend";
+import { sidebarItem } from "./sidebar";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -19,7 +20,7 @@ describe("UX Improvements (Phases 1-4)", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByRole("heading", { name: "Cơ hội: Tạo radar đầu tiên" });
+    await screen.findByRole("heading", { name: "Hộp tin: Tạo radar đầu tiên" });
     const goalInput = screen.getByLabelText("Mô tả nhu cầu tìm kiếm");
     await user.type(goalInput, "Khách cần thuê căn hộ 2PN ở Cầu Giấy dưới 15 triệu/tháng");
     await user.click(screen.getByRole("button", { name: "Tạo & xem thử với AI" }));
@@ -185,7 +186,7 @@ describe("UX Improvements (Phases 1-4)", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: /Hướng dẫn cài đặt lần đầu/i })).not.toBeInTheDocument();
     });
-    expect(await screen.findByRole("heading", { name: "Cài đặt hệ thống" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeInTheDocument();
     expect(screen.getByText(/Bạn đang tạm dừng bước thiết lập ban đầu/i)).toBeInTheDocument();
 
     // Return to onboarding
@@ -216,12 +217,11 @@ describe("UX Improvements (Phases 1-4)", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
 
     // GlobalHealthBanner offers 1-click auto-scan when connected + automatic_scanning=false
-    await user.click(screen.getByRole("button", { name: /^Cài đặt/ }));
-    await user.click(screen.getByRole("tab", { name: "Kết nối" }));
-    await screen.findByRole("heading", { name: /Kết nối & Chẩn đoán/i });
+    await user.click(sidebarItem("Kết nối"));
+    await screen.findByRole("heading", { name: "Kết nối" });
 
     expect(screen.getByText("Đã đăng xuất Facebook")).toBeInTheDocument();
     expect(screen.getByText("Chưa kết nối")).toBeInTheDocument();
@@ -229,8 +229,8 @@ describe("UX Improvements (Phases 1-4)", () => {
     expect(screen.queryByText(/not_configured/)).not.toBeInTheDocument();
 
     // Open Settings -> Thông báo
-    await user.click(screen.getByRole("tab", { name: "Cài đặt" }));
-    await user.click(screen.getByRole("button", { name: "Thông báo" }));
+    await user.click(sidebarItem("Cài đặt"));
+    await user.click(within(screen.getByRole("navigation", { name: "Nhóm cài đặt" })).getByRole("button", { name: "Thông báo" }));
 
     await user.click(screen.getByRole("button", { name: "Mở @BotFather trên Telegram" }));
     expect(openSpy).toHaveBeenCalledWith(

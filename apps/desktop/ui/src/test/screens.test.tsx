@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../App";
 import { getMockCommandCalls } from "../lib/mockBackend";
 import { state } from "../lib/mock/store";
+import { sidebarItem } from "./sidebar";
 
 describe("All 7 Main Screens Coverage (Radar, Nguồn, Danh bạ, Sức khoẻ, Cài đặt, Rejected Modal)", () => {
   it("opens the selected group's posts in «Bài đã thu», newest capture first, and pages older results", async () => {
@@ -21,9 +22,9 @@ describe("All 7 Main Screens Coverage (Radar, Nguồn, Danh bạ, Sức khoẻ, 
       });
     }
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
     await user.click(screen.getByRole("button", { name: /^Radar/i }));
-    await user.click(screen.getByRole("tab", { name: "Group" }));
+    await user.click(sidebarItem("Group"));
 
     const row = await screen.findByRole("row", { name: new RegExp(source.name) });
     await user.click(within(row).getByRole("button", { name: "Xem bài đã quét" }));
@@ -47,7 +48,7 @@ describe("All 7 Main Screens Coverage (Radar, Nguồn, Danh bạ, Sức khoẻ, 
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
 
     // 1. Rejected posts modal & "Đánh dấu bỏ sót" (`missed`)
     await user.click(screen.getByRole("button", { name: /Xem các bài bị loại gần nhất/i }));
@@ -61,7 +62,7 @@ describe("All 7 Main Screens Coverage (Radar, Nguồn, Danh bạ, Sức khoẻ, 
 
     // 2. Radar Screen: 7-day Funnel + Ruleset Inspector & user keyword edit
     await user.click(screen.getByRole("button", { name: /^Radar/i }));
-    await screen.findByRole("heading", { name: "Quản lý Radar" });
+    await screen.findByRole("heading", { name: "Radar" });
     expect(
       await screen.findByText(/Quy tắc tự động xử lý 82% số bài, AI xử lý 18%/i)
     ).toBeInTheDocument();
@@ -74,8 +75,8 @@ describe("All 7 Main Screens Coverage (Radar, Nguồn, Danh bạ, Sức khoẻ, 
     });
 
     // 3. Nguồn Screen: Crawl Now & search across every collected post («Bài đã thu»)
-    await user.click(screen.getByRole("tab", { name: "Group" }));
-    await screen.findByRole("heading", { name: "Group Facebook" });
+    await user.click(sidebarItem("Group"));
+    await screen.findByRole("heading", { name: "Group" });
     await user.click(screen.getAllByRole("button", { name: "Quét ngay" })[0]!);
     expect(await screen.findByText(/Quét hoàn tất · 4 bài mới/i)).toBeInTheDocument();
 
@@ -87,25 +88,23 @@ describe("All 7 Main Screens Coverage (Radar, Nguồn, Danh bạ, Sức khoẻ, 
     await waitFor(() => expect(screen.queryByText("Sàn BĐS Thành Đạt")).not.toBeInTheDocument());
 
     // 4. Danh bạ & Blocklist Screen
-    await user.click(screen.getByRole("button", { name: /^Cơ hội/ }));
-    await user.click(screen.getByRole("tab", { name: "Liên hệ" }));
-    await screen.findByRole("heading", { name: /Danh bạ & Danh sách chặn/i });
-    expect(await screen.findByText("0912 345 678")).toBeInTheDocument();
+    await user.click(sidebarItem("Liên hệ"));
+    await screen.findByRole("heading", { name: "Liên hệ" });
+    expect((await screen.findAllByText("0912 345 678")).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: /Danh sách chặn/i }));
     expect(await screen.findByText(/Kho Tổng Chung Cư Mini HN/i)).toBeInTheDocument();
 
     // 5. Sức khoẻ Screen: 4 lamps + Diagnostic Bundle
-    await user.click(screen.getByRole("button", { name: /^Cài đặt/ }));
-    await user.click(screen.getByRole("tab", { name: "Kết nối" }));
-    await screen.findByRole("heading", { name: /Kết nối & Chẩn đoán/i });
+    await user.click(sidebarItem("Kết nối"));
+    await screen.findByRole("heading", { name: "Kết nối" });
     expect(screen.getByText("1. Chrome Extension")).toBeInTheDocument();
     expect(screen.getByText("2. Phiên Facebook")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Tạo gói chẩn đoán/i }));
     expect(await screen.findByText(/Đã tạo gói chẩn đoán/i)).toBeInTheDocument();
 
     // 6. Cài đặt Screen: Auto-scanned model dropdowns & Double-confirm Delete All Data
-    await user.click(screen.getByRole("tab", { name: "Cài đặt" }));
-    await screen.findByRole("heading", { name: "Cài đặt hệ thống" });
+    await user.click(sidebarItem("Cài đặt"));
+    await screen.findByRole("heading", { name: "Cài đặt" });
 
     const fastModelSelect = await screen.findByLabelText("Chọn mô hình tầng Fast");
     const smartModelSelect = await screen.findByLabelText("Chọn mô hình tầng Smart");

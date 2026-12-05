@@ -1,9 +1,18 @@
 # DealSonar desktop design
 
-Hallmark full redesign, Furrow theme adapted to a desktop workbench.
-Keep all existing Vietnamese business facts, handlers, fields, IPC contracts and routes. User approved editing the dirty working tree; baseline is in .hallmark/baseline/src.
-Light warm paper, near-black ink, orange primary action with dark text. Existing CSS variable names map to the theme. System sans for offline Vietnamese readability is allowed in app scope. No remote font dependency.
-One consistent navigation rail, restrained dividers, no nested cards, no ornamental status dots, no emoji icons, no uppercase tracked labels or eyebrow text. Use text or inline SVG icons with aria-hidden.
-Headings 24/20/16px, body 14px with readable 1.55 leading, controls 36px (44px targets), small metadata 12px minimum. Main content capped at 1440px. Preserve responsive access to all actions.
-Screen signatures: Today action ledger; Inbox split queue/detail; lead table full width; Radar management rows; Sources and Contacts operational tables; Health connection stages; Settings section navigation and readable forms. Wizard retains every step and live summary.
-Use existing semantic CSS classes. All colors via existing role tokens: --bg-canvas, --bg-surface, --bg-subtle, --border, --border-strong, --text-main, --text-secondary, --text-muted, --primary, --primary-hover, --primary-soft, --success, --success-soft, --warning, --warning-soft, --danger, --danger-soft. Avoid inline literal colors.
+Design system: **DealSora** (claude.ai design system artifact `4PMTe7bzoQTEeo6hwM1242`), screens from the "DealSora — UI/UX" canvas (`Vok8NMHSEwdJeA1J6kq5sK`). Modern macOS minimal.
+
+- One signal colour: `accent` (green) only for the primary action, links, the selected item and focus. At most one accent button per screen.
+- Colour is meaning: `heat` = fresh lead, `warn` = needs checking, `danger` = error or outage. Not for decoration.
+- Hairlines, not shadows. `shadow-pop` only for menus, toasts, popovers; `shadow-window` for dialogs.
+- Lists before charts. Rows 48–56px, body 13px, macOS type scale (26 / 17 / 15 / 13 / 12 / 11).
+- Controls 28px (small 22px), radius 5 / 7 / 10 / 12, 4px spacing grid.
+- System font (SF Pro on Mac, Inter fallback), SF Mono for phone numbers and numeric columns. No remote fonts.
+- Light and dark themes follow the OS (`prefers-color-scheme`).
+- No emoji, no exclamation marks; Vietnamese, verb first.
+
+Implementation:
+
+- `ui/src/styles/tokens.css` holds the DealSora palette (`--ds-*`) and maps it onto the role tokens every screen uses (`--bg-*`, `--text-*`, `--primary*`, `--border*`, `--success/warning/danger*`, `--heat*`). Use role tokens, never literal colours.
+- `ui/src/styles/dealsora.css` loads last and restyles the shared classes (shell, buttons, fields, chips, tables, segmented tabs, modals) and each screen.
+- Shell: translucent 232px sidebar with three groups (Cơ hội, Radar, Cài đặt), every screen one click away; macOS overlay title bar so the window buttons sit in the sidebar. Below 960px the sidebar becomes a sheet opened from the toolbar.

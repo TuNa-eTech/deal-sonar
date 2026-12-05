@@ -27,8 +27,7 @@ use crate::state::{
     DesktopState,
 };
 use crate::tray::{
-    format_tray_status_label, setup_system_tray, show_and_focus_main_window, ExitCoordinator,
-    MAIN_WINDOW_LABEL,
+    setup_system_tray, show_and_focus_main_window, ExitCoordinator, MAIN_WINDOW_LABEL,
 };
 
 /// Launches the Tauri v2 DealSonar desktop application (`03-desktop.md`).
@@ -144,18 +143,24 @@ pub fn run() {
             }
 
             // Set up Vietnamese System Tray (`03-desktop.md §2`)
-            let status_menu_item =
-                setup_system_tray(&app_handle, state.clone(), exit_coord_for_setup)?;
+            let tray_menu = setup_system_tray(&app_handle, state.clone(), exit_coord_for_setup)?;
+            let state_for_tray = state.clone();
 
-            // Forward all 6 `CoreEvent` variants to WebView & update tray status on `HealthChanged`
+            // Forward all `CoreEvent` variants to WebView & refresh the tray on health/lead events
             let mut event_rx = state.core().subscribe_events();
             let emit_app = app_handle.clone();
             tauri::async_runtime::spawn(async move {
                 loop {
                     match event_rx.recv().await {
                         Ok(event) => {
-                            if let CoreEvent::HealthChanged(ref health) = event {
-                                let _ = status_menu_item.set_text(format_tray_status_label(health));
+                            match event {
+                                CoreEvent::HealthChanged(ref health) => {
+                                    tray_menu.apply_health(health);
+                                }
+                                CoreEvent::LeadNew(_) | CoreEvent::LeadUpdated(_) => {
+                                    tray_menu.refresh_leads(&state_for_tray);
+                                }
+                                _ => {}
                             }
                             let _ = emit_app.emit(event.event_name(), event.to_payload_value());
                         }

@@ -19,9 +19,9 @@ describe("Radar comparison", () => {
     const leadsBefore = (await api.leadList({} as never)).items.length;
 
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
     await user.click(screen.getByRole("button", { name: /^Radar/i }));
-    await screen.findByRole("heading", { name: "Quản lý Radar" });
+    await screen.findByRole("heading", { name: "Radar" });
     const row = (await screen.findAllByRole("row")).find((r) =>
       within(r).queryByRole("button", { name: original.name })
     )!;

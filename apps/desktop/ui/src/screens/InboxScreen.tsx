@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useWorkspace } from "../lib/workspace";
+import { readWorkspace, saveWorkspace, useWorkspace } from "../lib/workspace";
 import { useHotkeys } from "../lib/hotkeys";
 import { api } from "../lib/api";
 import { formatExactTime, LEAD_STATUS_LABELS, REJECT_REASON_LABELS } from "../lib/format";
@@ -16,7 +16,8 @@ import type {
 import { LeadDetailPanel } from "../components/LeadDetailPanel";
 import { NewsFlowStatus } from "../components/NewsFlowStatus";
 import { openPostsTab } from "./PostsScreen";
-import { Badge, Button, Card, Input, Modal, ModalBody, ModalHeader, Select, Textarea } from "../components/ui";
+import { Badge, Button, Card, Modal, ModalBody, ModalHeader, Select, Textarea } from "../components/ui";
+import { leadPriceAndArea } from "./TodayScreen";
 
 const INBOX_GOAL_EXAMPLES = [
   "Khách cần thuê căn hộ 2PN ở Cầu Giấy dưới 15 triệu/tháng",
@@ -36,6 +37,9 @@ const QUEUES: Array<{ key: LeadQueue; label: string; empty: string }> = [
   { key: "done", label: "Đã xong", empty: "Chưa có tin nào được chốt, bỏ qua hoặc đánh sai." },
   { key: "all", label: "Tất cả", empty: "Chưa có tin nào khớp bộ lọc." },
 ];
+
+/** The work queues get the segmented control; call-back and expired queues sit below as chips. */
+const MAIN_QUEUES: LeadQueue[] = ["new", "working", "done", "all"];
 
 function endOfToday(): number {
   const end = new Date();
@@ -99,7 +103,9 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [transitioningPage, setTransitioningPage] = useState(false);
-  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  // A lead opened from the Today screen arrives here once, then the queue takes over.
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(() => readWorkspace<string | null>("opportunity-focus", null));
+  useEffect(() => saveWorkspace("opportunity-focus", null), []);
   const [loading, setLoading] = useState<boolean>(false);
   const [rejectedOpen, setRejectedOpen] = useState<boolean>(false);
   const [rejectedItems, setRejectedItems] = useState<RejectedEvaluation[]>([]);
@@ -123,11 +129,16 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
 
+  const filterKey = JSON.stringify([queue, selectedRadarId, includeWeak, search]);
+  const lastFilterKey = useRef(filterKey);
   useEffect(() => {
+    // Only a real filter change resets the page; a lead handed over from Today stays selected.
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
     setCursor(null);
     setPages([]);
     setSelectedLeadId(null);
-  }, [queue, selectedRadarId, includeWeak, search]);
+  }, [filterKey]);
 
   const baseQuery = useCallback(
     (): LeadFilterQuery => ({
@@ -250,7 +261,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
       <div className="opportunity-start">
         <div className="screen-header">
           <div>
-            <h1 className="screen-title">Cơ hội: Tạo radar đầu tiên</h1>
+            <h1 className="screen-title">Hộp tin: Tạo radar đầu tiên</h1>
             <p className="screen-subtitle">
               Chỉ cần mô tả điều bạn muốn tìm bằng 1 câu — AI sẽ tự chọn nhóm, đặt bộ lọc và chấm thử trên bài thật.
             </p>
@@ -326,42 +337,71 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
     .reduce((sum, r) => sum + (r.evaluated_posts_total ?? 0), 0);
   const queueInfo = QUEUES.find((q) => q.key === queue)!;
   const filtered = Boolean(selectedRadarId || search.trim() || includeWeak);
+  const isEmpty = !loading && leads.length === 0 && !selectedLeadId;
+  const countLine =
+    counts[queue] == null
+      ? ""
+      : queue === "new"
+        ? `${counts.new} tin chưa xử lý`
+        : `${counts[queue]} tin · ${counts.new ?? 0} chưa xử lý`;
+
+  const queueButton = (q: (typeof QUEUES)[number], className: string) => (
+    <button
+      key={q.key}
+      type="button"
+      className={`${className} ${queue === q.key ? "on" : ""} ${q.key === "due" && (counts.due ?? 0) > 0 ? "attention" : ""}`}
+      aria-pressed={queue === q.key}
+      onClick={() => setQueue(q.key)}
+    >
+      {q.label}
+      {counts[q.key] != null && q.key !== "all" && q.key !== "done" && <span className="queue-count">{counts[q.key]}</span>}
+    </button>
+  );
 
   return (
-    <div className="opportunity-workspace triage">
-      <div className="screen-header">
-        <div>
-          <h1 className="screen-title">Cơ hội</h1>
-          <p className="screen-subtitle">Tin mới nhất ở trên. Gọi sớm, quyết định nhanh, radar học từ mỗi lần bạn đánh Đúng hoặc Sai.</p>
+    <div className={`inbox-workspace ${selectedLeadId ? "has-selection" : ""}`}>
+      <section className="inbox-queue lead-list-pane" aria-label="Hàng đợi tin" aria-busy={loading}>
+        <div className="inbox-queue-head">
+          <h1 className="screen-title">Hộp tin</h1>
+          <span className="inbox-queue-count">{countLine}</span>
         </div>
-        <div className="screen-actions">
-          <Button onClick={() => void openRejectedModal()}>Xem các bài bị loại gần nhất</Button>
-        </div>
-      </div>
 
-      {error && (
-        <div role="alert" className="health-banner danger">
-          {error}
-          <Button onClick={() => void fetchLeads()}>Thử lại</Button>
-        </div>
-      )}
+        {error && (
+          <div role="alert" className="health-banner danger">
+            <span>{error}</span>
+            <Button size="sm" onClick={() => void fetchLeads()}>
+              Thử lại
+            </Button>
+          </div>
+        )}
 
-      <div className="triage-toolbar">
-        <div className="queue-tabs" role="group" aria-label="Hàng chờ">
-          {QUEUES.filter((q) => q.key !== "expired" || queue === "expired" || (counts.expired ?? 0) > 0).map((q) => (
-            <button
-              key={q.key}
-              type="button"
-              className={`queue-tab ${queue === q.key ? "active" : ""} ${q.key === "due" && (counts.due ?? 0) > 0 ? "attention" : ""}`}
-              aria-pressed={queue === q.key}
-              onClick={() => setQueue(q.key)}
-            >
-              {q.label}
-              {counts[q.key] != null && q.key !== "all" && q.key !== "done" && <span className="queue-count">{counts[q.key]}</span>}
-            </button>
-          ))}
+        <div className="inbox-queues" role="group" aria-label="Hàng chờ">
+          <div className="inbox-tabs">{QUEUES.filter((q) => MAIN_QUEUES.includes(q.key)).map((q) => queueButton(q, "inbox-tab"))}</div>
+          <div className="inbox-subqueues">
+            <span className="inbox-subqueues-label">Cần gọi lại</span>
+            {QUEUES.filter(
+              (q) => !MAIN_QUEUES.includes(q.key) && (q.key !== "expired" || queue === "expired" || (counts.expired ?? 0) > 0)
+            ).map((q) => queueButton(q, "inbox-chip"))}
+          </div>
         </div>
-        <div className="triage-filters">
+
+        <label className="inbox-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+          <input
+            ref={searchRef}
+            type="search"
+            aria-label="Tìm cơ hội"
+            placeholder="Tìm theo nội dung, ghi chú, tên…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <kbd className="kbd" aria-hidden="true">/</kbd>
+        </label>
+
+        <div className="inbox-filters">
           <Select aria-label="Lọc theo radar" value={selectedRadarId} onChange={(e) => setSelectedRadarId(e.target.value)}>
             <option value="">Mọi radar ({radars.length})</option>
             {radars.map((r) => (
@@ -370,14 +410,6 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
               </option>
             ))}
           </Select>
-          <Input
-            ref={searchRef}
-            type="search"
-            aria-label="Tìm cơ hội"
-            placeholder="Tìm nội dung, ghi chú, tên…  ( / )"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
           <label className="weak-toggle">
             <input type="checkbox" checked={includeWeak} onChange={(e) => setIncludeWeak(e.target.checked)} />
             <span>Gồm tin khớp yếu</span>
@@ -395,43 +427,33 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
             </Button>
           )}
         </div>
-      </div>
 
-      {!loading && leads.length === 0 && !selectedLeadId ? (
-        <div className="opportunity-empty">
-          <h3 style={{ marginTop: 0 }}>{queueInfo.empty}</h3>
-          {queue === "new" && (
-            <>
-              <p className="text-muted">
-                Radar đã đọc {totalEvaluatedPosts.toLocaleString("vi-VN")} bài. Nếu nghi bị bỏ sót khách thật, hãy kiểm tra các bài vừa bị loại.
-              </p>
-              <div className="toolbar-row">
-                <Button variant="primary" onClick={() => void openRejectedModal()}>
-                  Kiểm tra bài bị loại
-                </Button>
-                <Button onClick={() => openPostsTab({ status: "rejected", radar: selectedRadarId })}>
-                  Xem trong Bài đã thu
-                </Button>
-              </div>
-              {!filtered && <NewsFlowStatus health={health} compact />}
-            </>
-          )}
-        </div>
-      ) : (
-        <div className={`inbox-split ${selectedLeadId ? "has-selection" : ""}`}>
-          <div className="lead-list-pane" aria-label="Danh sách cơ hội" aria-busy={loading} onKeyDown={event => {
+        <div
+          className="inbox-rows"
+          onKeyDown={(event) => {
             if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
             const id = [...rowRefs.current].find(([, row]) => row === event.target)?.[0];
-            const index = leads.findIndex(lead => lead.id === id);
+            const index = leads.findIndex((lead) => lead.id === id);
             if (index < 0) return;
             event.preventDefault();
             const next = leads[Math.max(0, Math.min(leads.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)))];
-            if (next) { select(next.id); rowRefs.current.get(next.id)?.focus(); }
-          }}>
-            {loading && leads.length === 0 && <div className="queue-loading" role="status">Đang tải cơ hội…</div>}
-            {!transitioningPage && leads.map((lead) => {
+            if (next) {
+              select(next.id);
+              rowRefs.current.get(next.id)?.focus();
+            }
+          }}
+        >
+          {loading && leads.length === 0 && (
+            <div className="queue-loading" role="status">
+              Đang tải cơ hội…
+            </div>
+          )}
+          {!transitioningPage &&
+            leads.map((lead) => {
               const postedAt = lead.post_created_at ?? lead.created_at;
               const unread = !lead.read_at;
+              const { price, area } = leadPriceAndArea(lead);
+              const meta = [price, area].filter(Boolean).join(" · ") || lead.source_name;
               return (
                 <button
                   type="button"
@@ -440,94 +462,126 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                     if (el) rowRefs.current.set(lead.id, el);
                     else rowRefs.current.delete(lead.id);
                   }}
-                  className={`lead-row-item ${selectedLeadId === lead.id ? "selected" : ""} ${unread ? "unread" : ""}`}
+                  className={`lead-row-item inbox-row ${selectedLeadId === lead.id ? "selected" : ""} ${unread ? "unread" : ""}`}
                   aria-pressed={selectedLeadId === lead.id}
                   onClick={() => select(lead.id)}
                 >
-                  <AgeChip postedAt={postedAt} expiresAt={lead.expires_at} />
-                  <span className="lead-row-body">
-                    <span className="lead-row-summary">{lead.summary}</span>
-                    <span className="lead-row-meta">
-                      <span>{lead.radar_name}</span>
-                      <span>{lead.source_name}</span>
-                      {lead.feedback_label === "correct" && <span>Đã xác nhận khớp</span>}
-                      {lead.is_weak_match && <span>khớp yếu</span>}
-                    </span>
-                  </span>
-                  <span className="lead-row-side">
+                  <span className="inbox-row-top">
+                    {unread && <span className="inbox-dot" title="Chưa đọc" aria-hidden="true" />}
+                    <AgeChip postedAt={postedAt} expiresAt={lead.expires_at} />
                     {["due", "overdue", "upcoming"].includes(queue) && lead.follow_up_at ? (
-                      <span className="status-pill status-negotiating">{formatExactTime(lead.follow_up_at)}</span>
+                      <span className="badge badge-warning">{formatExactTime(lead.follow_up_at)}</span>
                     ) : lead.status !== "new" && lead.status !== "viewed" ? (
-                      <span className={`status-pill status-${lead.status}`}>{LEAD_STATUS_LABELS[lead.status]}</span>
+                      <span className={`badge status-pill status-${lead.status}`}>{LEAD_STATUS_LABELS[lead.status]}</span>
                     ) : null}
+                    <span className="inbox-row-radar">{lead.radar_name}</span>
+                  </span>
+                  <span className="lead-row-summary">{lead.summary}</span>
+                  <span className="inbox-row-meta">
+                    {meta}
+                    {lead.is_weak_match && " · khớp yếu"}
+                    {lead.feedback_label === "correct" && " · đã xác nhận khớp"}
                   </span>
                 </button>
               );
             })}
-            {(pages.length > 0 || nextCursor) && (
-              <div className="pagination">
-                <Button
-                  size="sm"
-                  disabled={!pages.length || loading}
-                  onClick={() => {
-                    setTransitioningPage(true);
-                    setSelectedLeadId(null);
-                    setCursor(pages[pages.length - 1] ?? null);
-                    setPages((p) => p.slice(0, -1));
-                  }}
-                >
-                  Trang trước
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={!nextCursor || loading}
-                  onClick={() => {
-                    setTransitioningPage(true);
-                    setSelectedLeadId(null);
-                    setPages((p) => [...p, cursor]);
-                    setCursor(nextCursor);
-                  }}
-                >
-                  Trang tiếp
-                </Button>
-              </div>
-            )}
-            <p className="shortcut-hint" aria-hidden="true">
-              <kbd className="kbd">J</kbd>/<kbd className="kbd">K</kbd> chuyển tin · <kbd className="kbd">D</kbd> đúng ·{" "}
-              <kbd className="kbd">S</kbd> sai · <kbd className="kbd">B</kbd> bỏ qua · <kbd className="kbd">L</kbd> đã liên hệ ·{" "}
-              <kbd className="kbd">C</kbd> chép số · <kbd className="kbd">O</kbd> mở Facebook
-            </p>
-          </div>
-
-          <div className="lead-detail-pane" aria-label="Chi tiết cơ hội">
-            {decisionMessage && <p role="status" className="field-hint decision-message">{decisionMessage}</p>}
-            {compact && selectedLeadId && <div className="toolbar-row compact-lead-nav">
-              <Button onClick={() => move(-1)}>Tin trước</Button>
-              <Button onClick={() => move(1)}>Tin tiếp</Button>
-            </div>}
-            {selectedLeadId ? (
-              <LeadDetailPanel
-                key={selectedLeadId}
-                leadId={selectedLeadId}
-                hotkeys
-                onAdvance={advance}
-                onClose={() => {
-                  const id = selectedLeadId;
-                  setSelectedLeadId(null);
-                  requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
-                }}
-                closeLabel={compact ? "Về danh sách" : "Đóng"}
-                onUpdated={() => {
-                  void fetchLeads();
-                  onLeadChanged();
-                }}
-              />
-            ) : (
-              <div className="text-muted">{compact ? "Chọn một tin trong danh sách." : "Chọn một tin bên trái, hoặc bấm J để mở tin đầu tiên."}</div>
-            )}
-          </div>
         </div>
-      )}
+
+        {(pages.length > 0 || nextCursor) && (
+          <div className="pagination inbox-pagination">
+            <Button
+              size="sm"
+              disabled={!pages.length || loading}
+              onClick={() => {
+                setTransitioningPage(true);
+                setSelectedLeadId(null);
+                setCursor(pages[pages.length - 1] ?? null);
+                setPages((p) => p.slice(0, -1));
+              }}
+            >
+              Trang trước
+            </Button>
+            <Button
+              size="sm"
+              disabled={!nextCursor || loading}
+              onClick={() => {
+                setTransitioningPage(true);
+                setSelectedLeadId(null);
+                setPages((p) => [...p, cursor]);
+                setCursor(nextCursor);
+              }}
+            >
+              Trang tiếp
+            </Button>
+          </div>
+        )}
+
+        <div className="inbox-queue-foot">
+          <p className="inbox-keys" aria-hidden="true">
+            <kbd className="kbd">J</kbd>
+            <kbd className="kbd">K</kbd> tin kế · <kbd className="kbd">E</kbd> đã liên hệ · <kbd className="kbd">B</kbd> bỏ qua ·{" "}
+            <kbd className="kbd">D</kbd>
+            <kbd className="kbd">S</kbd> đúng, sai · <kbd className="kbd">C</kbd> chép số · <kbd className="kbd">O</kbd> mở bài
+          </p>
+          <button type="button" className="inbox-link" onClick={() => void openRejectedModal()}>
+            Xem các bài bị loại gần nhất
+          </button>
+        </div>
+      </section>
+
+      <article className="inbox-detail" aria-label="Chi tiết cơ hội">
+        {decisionMessage && (
+          <p role="status" className="field-hint decision-message">
+            {decisionMessage}
+          </p>
+        )}
+        {compact && selectedLeadId && (
+          <div className="toolbar-row compact-lead-nav">
+            <Button onClick={() => move(-1)}>Tin trước</Button>
+            <Button onClick={() => move(1)}>Tin tiếp</Button>
+          </div>
+        )}
+        {selectedLeadId ? (
+          <LeadDetailPanel
+            key={selectedLeadId}
+            leadId={selectedLeadId}
+            hotkeys
+            onAdvance={advance}
+            onClose={() => {
+              const id = selectedLeadId;
+              setSelectedLeadId(null);
+              requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
+            }}
+            closeLabel={compact ? "Về danh sách" : "Đóng"}
+            onUpdated={() => {
+              void fetchLeads();
+              onLeadChanged();
+            }}
+          />
+        ) : isEmpty ? (
+          <div className="inbox-empty">
+            <h2>{queueInfo.empty}</h2>
+            {queue === "new" && (
+              <>
+                <p className="text-muted">
+                  Radar đã đọc {totalEvaluatedPosts.toLocaleString("vi-VN")} bài. Nếu nghi bị bỏ sót khách thật, hãy kiểm tra các bài vừa bị loại.
+                </p>
+                <div className="toolbar-row">
+                  <Button variant="primary" onClick={() => void openRejectedModal()}>
+                    Kiểm tra bài bị loại
+                  </Button>
+                  <Button onClick={() => openPostsTab({ status: "rejected", radar: selectedRadarId })}>Xem trong Bài đã thu</Button>
+                </div>
+                {!filtered && <NewsFlowStatus health={health} compact />}
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="inbox-placeholder text-muted">
+            {loading ? "Đang tải cơ hội…" : compact ? "Chọn một tin trong danh sách." : "Chọn một tin bên trái, hoặc bấm J để mở tin đầu tiên."}
+          </div>
+        )}
+      </article>
 
       {rejectedOpen && (
         <Modal label="Các bài bị loại gần nhất" size="lg">

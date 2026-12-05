@@ -8,6 +8,7 @@ import { api } from "../lib/api";
 import { getMockCommandCalls } from "../lib/mockBackend";
 import { state } from "../lib/mock/store";
 import type { PostBrowsePage, PostBrowseQuery } from "../types/ipc";
+import { sidebarItem } from "./sidebar";
 
 const SRC1 = "01JCF100000000000000000001";
 const SRC2 = "01JCF100000000000000000002";
@@ -32,9 +33,14 @@ function lastQuery(): PostBrowseQuery {
 function rowOf(author: string, text?: string): HTMLElement {
   const row = screen
     .getAllByRole("row")
-    .find((r) => within(r).queryByText(author, { selector: "td" }) && (!text || within(r).queryByText(text)));
+    .find((r) => within(r).queryByText(author, { selector: ".tp-post-author" }) && (!text || within(r).queryByText(text)));
   if (!row) throw new Error(`Không thấy dòng của ${author}`);
   return row;
+}
+
+/** The status pill of the post browser, by its Vietnamese label. */
+function statusPill(label: string): HTMLElement {
+  return within(screen.getByRole("group", { name: "Trạng thái bài" })).getByRole("button", { name: label });
 }
 
 async function renderPosts() {
@@ -51,15 +57,15 @@ describe("Bài đã thu", () => {
   it("opens from a Group row filtered by that group, and closes the detail with Escape", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
     await user.click(screen.getByRole("button", { name: /^Radar/i }));
-    await user.click(screen.getByRole("tab", { name: "Group" }));
+    await user.click(sidebarItem("Group"));
     const source = state.sources.find((s) => s.id === SRC1)!;
     const row = await screen.findByRole("row", { name: new RegExp(source.name) });
     await user.click(within(row).getByRole("button", { name: "Xem bài đã quét" }));
 
     expect(await screen.findByRole("heading", { name: "Bài đã thu" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Bài đã thu" })).toHaveAttribute("aria-selected", "true");
+    expect(sidebarItem("Bài đã thu")).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("combobox", { name: "Lọc theo group" })).toHaveValue(SRC1);
     await screen.findByText("Sàn BĐS Thành Đạt");
     expect(lastQuery().source_ids).toEqual([SRC1]);
@@ -76,9 +82,9 @@ describe("Bài đã thu", () => {
   it("opens from «Tìm trong tất cả bài đã đọc» with the search box focused", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
     await user.click(screen.getByRole("button", { name: /^Radar/i }));
-    await user.click(screen.getByRole("tab", { name: "Group" }));
+    await user.click(sidebarItem("Group"));
     await user.click(await screen.findByRole("button", { name: "Tìm trong tất cả bài đã đọc" }));
 
     const search = await screen.findByRole("searchbox", { name: "Tìm trong bài đã thu" });
@@ -104,7 +110,7 @@ describe("Bài đã thu", () => {
     expect(lastQuery().since!).toBeGreaterThanOrEqual(before - 86_400_000 - 1000);
     expect(lastQuery().since!).toBeLessThanOrEqual(Date.now() - 86_400_000 + 1000);
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái bài" }), "rejected");
+    await user.click(statusPill("Bị loại"));
     await waitFor(() => expect(lastQuery().status).toBe("rejected"));
 
     await user.selectOptions(screen.getByRole("combobox", { name: /^Radar/ }), RADAR1);
@@ -175,7 +181,7 @@ describe("Bài đã thu", () => {
     const capped: PostBrowsePage = { items: [], next_cursor: null, total_capped: 1000, total_is_capped: true };
     const real = await api.postBrowse({});
     vi.spyOn(api, "postBrowse").mockResolvedValue({ ...capped, items: real.items });
-    await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái bài" }), "lead");
+    await user.click(statusPill("Đã thành tin"));
     expect(await screen.findByText("1.000+ bài")).toBeInTheDocument();
   });
 
@@ -193,8 +199,8 @@ describe("Bài đã thu", () => {
     vi.spyOn(api, "postBrowse")
       .mockImplementationOnce(() => new Promise((resolve) => { releaseStale = () => resolve(stale); }))
       .mockImplementation((q) => real(q));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái bài" }), "lead");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái bài" }), "rejected");
+    await user.click(statusPill("Đã thành tin"));
+    await user.click(statusPill("Bị loại"));
     await waitFor(() => expect(screen.queryByText("Trần Thu Hà")).not.toBeInTheDocument());
     await act(async () => { releaseStale?.(); });
     expect(screen.queryByText("Kết quả cũ")).not.toBeInTheDocument();
@@ -207,7 +213,7 @@ describe("Bài đã thu", () => {
     state.posts.find((p) => p.author_name === "Bùi Văn Long")!.permalink = "javascript:alert(1)";
     await renderPosts();
 
-    await user.click(within(rowOf("Sàn BĐS Thành Đạt")).getByRole("button", { name: "Mở trên Facebook" }));
+    await user.click(within(rowOf("Sàn BĐS Thành Đạt")).getByRole("button", { name: "Bài gốc" }));
     expect(open).toHaveBeenCalledWith(
       "https://www.facebook.com/groups/thuenhacaugiay/posts/98765432104/",
       "_blank",
@@ -215,7 +221,7 @@ describe("Bài đã thu", () => {
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    await user.click(within(rowOf("Bùi Văn Long")).getByRole("button", { name: "Mở trên Facebook" }));
+    await user.click(within(rowOf("Bùi Văn Long")).getByRole("button", { name: "Bài gốc" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Đã chặn mở liên kết");
     expect(open).toHaveBeenCalledTimes(1);
   });
@@ -321,7 +327,7 @@ describe("Bài đã thu", () => {
     await user.click(within(rowOf("Sàn BĐS Thành Đạt")).getByRole("checkbox"));
     await user.click(within(rowOf("Trần Thu Hà")).getByRole("checkbox"));
     await user.click(within(rowOf("Đặng Thị Mai")).getByRole("checkbox"));
-    expect(screen.getByText("Đã chọn 3 bài")).toBeInTheDocument();
+    expect(screen.getByText("3 bài đã chọn")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Xoá nội dung bài đã chọn" }));
     const confirm = screen.getByRole("dialog", { name: "Xoá nội dung bài đã chọn" });
@@ -404,7 +410,7 @@ describe("Cơ hội → Bài đã thu", () => {
   it("links the rejected-post list to the post browser filtered by status and radar", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
     await user.selectOptions(screen.getByRole("combobox", { name: "Lọc theo radar" }), RADAR1);
     await user.click(screen.getByRole("button", { name: "Xem các bài bị loại gần nhất" }));
     const dialog = await screen.findByRole("dialog", { name: "Các bài bị loại gần nhất" });
@@ -412,7 +418,7 @@ describe("Cơ hội → Bài đã thu", () => {
     await user.click(within(dialog).getByRole("button", { name: "Xem trong Bài đã thu" }));
 
     expect(await screen.findByRole("heading", { name: "Bài đã thu" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Trạng thái bài" })).toHaveValue("rejected");
+    expect(statusPill("Bị loại")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("combobox", { name: /^Radar/ })).toHaveValue(RADAR1);
     await waitFor(() => expect(lastQuery()).toMatchObject({ status: "rejected", radar_id: RADAR1 }));
     expect(await screen.findByText("Sàn BĐS Thành Đạt")).toBeInTheDocument();

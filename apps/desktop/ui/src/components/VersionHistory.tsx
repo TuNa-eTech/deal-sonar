@@ -58,18 +58,18 @@ export function VersionHistory({detail,onChanged}:{detail:RadarDetail;onChanged:
   finally{if(alive.current)setBusy(null);}
  };
 
- return <section className="card version-history">
+ return <section className="card version-history radar-card">
   <details>
-   <summary><h3 style={{display:"inline"}}>Lịch sử thay đổi</h3> <span className="field-hint">({detail.versions.length} bản)</span></summary>
+   <summary><h3>Lịch sử thay đổi</h3> <span className="field-hint">({detail.versions.length} bản)</span></summary>
    <p className="field-hint">Nguồn và kênh thông báo giữ nguyên. Quay lại bản cũ sẽ tạo một bản mới, lịch sử không bị mất và không gửi lại tin cũ.</p>
-   <ol className="version-timeline" style={{listStyle:"none",padding:0,margin:0}}>
+   <ol className="version-timeline">
     {timeline.map(({v,changes,same})=>{
      const isCurrent=v.version===current.version;
-     return <li key={v.id} className="version-entry" style={{padding:"var(--space-sm, 8px) 0",borderTop:"1px solid var(--border, rgba(128,128,128,.25))"}}>
-      <div className="toolbar-row" style={{display:"flex",gap:"var(--space-sm, 8px)",alignItems:"center",flexWrap:"wrap"}}>
+     return <li key={v.id} className={`version-entry${isCurrent?" is-current":""}`}>
+      <div className="version-entry-head">
        <strong>{formatVersionTime(v.created_at)}</strong>
-       {isCurrent&&<Badge >Hiện tại</Badge>}
-       <span style={{flex:1}}/>
+       {isCurrent&&<Badge tone="success">Hiện tại</Badge>}
+       <span className="version-spacer"/>
        {!isCurrent&&!same&&<>
         <Button size="sm" disabled={busy!==null} onClick={()=>void showImpact(v)}>Xem thử tác động</Button>
         <Button variant="primary" size="sm" disabled={busy!==null} onClick={()=>void rollback(v)}>Quay lại bản này</Button>
@@ -77,7 +77,7 @@ export function VersionHistory({detail,onChanged}:{detail:RadarDetail;onChanged:
        {!isCurrent&&same&&<span className="field-hint">Giống bản hiện tại</span>}
       </div>
       {changes===null?<p className="field-hint">Bản đầu tiên</p>
-       :changes.length?<ul style={{margin:"4px 0 0",paddingLeft:"1.2em"}}>{changes.map(c=><li key={c}>{c}</li>)}</ul>
+       :changes.length?<ul className="version-changes">{changes.map(c=><li key={c}>{c}</li>)}</ul>
        :<p className="field-hint">Chỉ đổi cài đặt khác (nguồn, thông báo…), nội dung radar không đổi.</p>}
       {impact?.version===v.version&&<div role="status" className="version-impact">
        <p>{impact.text}</p>

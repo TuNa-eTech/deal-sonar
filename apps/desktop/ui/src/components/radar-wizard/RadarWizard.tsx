@@ -15,6 +15,12 @@ const AI_PROGRESS_ITEMS: Array<{ stage: 1 | 2 | 3; label: string }> = [
   { stage: 3, label: "Đang chấm thử trên bài thật" },
 ];
 
+const StepCheck: React.FC = () => (
+  <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+    <path d="M3.5 8.5L6.5 11.5L12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 const AiProgressSteps: React.FC<{ stage: Exclude<AiProgressStage, null> }> = ({ stage }) => (
   <ol className="radar-progress-steps" aria-label="Tiến trình thiết lập bằng AI" role="status">
     {AI_PROGRESS_ITEMS.map((item) => {
@@ -83,7 +89,8 @@ export const RadarWizard: React.FC<RadarWizardProps> = (props) => {
   return (
     <Modal label="Trình tạo và sửa Radar" className="radar-studio radar-ai-wizard">
       <ModalHeader className="radar-studio-header">
-        <div>
+        <div className="radar-studio-title">
+          <div className="radar-crumb">Radar / {editRadar ? "Sửa" : "Tạo mới"}</div>
           <h2>{editRadar ? `Chỉnh sửa Radar: ${editRadar.radar.name}` : "Tạo Radar mới"}</h2>
         </div>
         <button type="button" className="radar-close-button" aria-label="Đóng"
@@ -91,8 +98,13 @@ export const RadarWizard: React.FC<RadarWizardProps> = (props) => {
           <span className="radar-close-label">Đóng</span><span aria-hidden="true">×</span>
         </button>
         <nav className="radar-two-stages" aria-label="Các bước tạo Radar">
-          <span aria-current={reviewing ? undefined : "step"}><b>1</b> Nhập nhu cầu</span>
-          <span aria-current={reviewing ? "step" : undefined}><b>2</b> Xem thử &amp; bật</span>
+          <span className={reviewing ? "is-done" : "is-now"} aria-current={reviewing ? undefined : "step"}>
+            <b>{reviewing ? <StepCheck /> : 1}</b> Nhập nhu cầu
+          </span>
+          <span className="radar-stage-sep" aria-hidden="true" />
+          <span className={reviewing ? "is-now" : undefined} aria-current={reviewing ? "step" : undefined}>
+            <b>2</b> Xem thử &amp; bật
+          </span>
         </nav>
       </ModalHeader>
 

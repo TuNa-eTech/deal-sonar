@@ -50,7 +50,7 @@ export function AccountSafetyLog({ health }: { health: HealthStatus | null }) {
 
   return (
     <section className="account-safety" aria-label="Nhật ký an toàn tài khoản">
-      <header className="news-flow-head">
+      <header className="account-safety-head">
         <div>
           <h3>An toàn tài khoản Facebook ({report.window_days} ngày)</h3>
           <p className="field-hint">
@@ -63,9 +63,9 @@ export function AccountSafetyLog({ health }: { health: HealthStatus | null }) {
         <Button size="sm" onClick={() => void copy()}>{copied ? "Đã sao chép" : "Sao chép báo cáo JSON"}</Button>
       </header>
       {newest.length > 0 && (
-        <ol className="news-flow-journey">
+        <ol className="account-safety-list">
           {newest.map((incident) => (
-            <li key={incident.id} data-kind={incident.kind}>
+            <li key={incident.id} data-kind={incident.kind} data-resolved={incident.resolved_at != null}>
               <strong>{INCIDENT_LABELS[incident.kind]}</strong>
               <span>
                 {formatExactTime(incident.occurred_at)} · {incident.page_loads_24h} lượt tải trong 24 giờ trước

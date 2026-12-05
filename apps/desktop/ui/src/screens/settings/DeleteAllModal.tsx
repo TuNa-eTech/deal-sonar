@@ -27,7 +27,7 @@ export const DeleteAllModal: React.FC<{ s: SettingsScreenModel }> = ({ s }) => {
               <p style={{ margin: 0 }}>
                 Thao tác này sẽ xoá vĩnh viễn file cơ sở dữ liệu SQLite (`dealsonar.db`), toàn bộ
                 radar, tin đã lưu, các bản sao lưu trong `backups/`, nhật ký `logs/` và các token
-                trong Kho khoá hệ điều hành. Không thể hoàn tác!
+                trong Kho khoá hệ điều hành. Không thể hoàn tác.
               </p>
             ) : (
               <div>

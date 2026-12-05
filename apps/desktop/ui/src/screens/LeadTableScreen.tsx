@@ -2,11 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../lib/workspace";
 import { parseVietnameseNumber } from "../lib/fieldValues";
 import { api } from "../lib/api";
-import {
-  formatExactTime,
-  formatExtractedFieldValue,
-  LEAD_STATUS_LABELS,
-} from "../lib/format";
+import { formatExtractedFieldValue, LEAD_STATUS_LABELS } from "../lib/format";
 import type {
   DynamicFieldFilter,
   FieldDef,
@@ -17,8 +13,9 @@ import type {
   LicenseStatus,
   Radar,
 } from "../types/ipc";
+import { AgeChip } from "../components/AgeChip";
 import { LeadDetailPanel } from "../components/LeadDetailPanel";
-import { Badge, Button, Card, Input, Modal, ModalBody, Select } from "../components/ui";
+import { Badge, Button, Input, Modal, ModalBody, Select } from "../components/ui";
 
 const OPERATOR_LABELS: Record<FilterOperator, string> = {
   eq: "= Bằng",
@@ -191,12 +188,13 @@ export const LeadTableScreen: React.FC<LeadTableScreenProps> = ({
     ]);
   };
 
-  const handleExport = async (format: "csv" | "xlsx") => {
+  /** Header buttons export the whole filtered set; the bulk bar exports only the checked rows. */
+  const handleExport = async (format: "csv" | "xlsx", leadIds?: string[]) => {
     setExportMsg(null);
     const res = await api.leadExport({
       query: buildFilterQuery(null),
       format,
-      lead_ids: selectedRows.length ? selectedRows : undefined,
+      lead_ids: leadIds?.length ? leadIds : undefined,
       include_post_text: includePostText,
     });
     setExportMsg(
@@ -204,117 +202,201 @@ export const LeadTableScreen: React.FC<LeadTableScreenProps> = ({
     );
   };
 
+  const clearFilters = () => {
+    setSearch("");
+    setStatusFilter("all");
+    setFilterRows([]);
+    setUnread(false);
+    setSelectedRadarId("");
+    setIncludeWeak(false);
+    setSortBy("created_at");
+    setSortDir("desc");
+  };
+
+  const markContacted = () => {
+    setLoading(true);
+    void Promise.all(selectedRows.map((id) => api.leadSetStatus(id, "contacted")))
+      .then(() => {
+        onLeadChanged();
+        return loadTable();
+      })
+      .catch((e) => setError(String(e)))
+      .finally(() => setLoading(false));
+  };
+
+  const visibleFields = radarFields.filter((f) => !hiddenColumns.includes(f.key));
+  const selectedRadar = radars.find((r) => r.id === selectedRadarId);
+  const exportDisabled = loading || Boolean(error) || total === 0;
+  const pageIds = leads.map((l) => l.id);
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => selectedRows.includes(id));
+  const someOnPage = !allOnPage && pageIds.some((id) => selectedRows.includes(id));
+
+  const sortHeader = (key: string, label: React.ReactNode, className?: string) => {
+    const active = sortBy === key;
+    return (
+      <th
+        key={key}
+        tabIndex={0}
+        aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") toggleSort(key);
+        }}
+        className={`sortable ${className ?? ""}`}
+        onClick={() => toggleSort(key)}
+      >
+        {label} {active ? (sortDir === "asc" ? "↑" : "↓") : ""}
+      </th>
+    );
+  };
+
   return (
-    <div className="lead-table-workspace">
-      <div className="screen-header">
-        <div>
-          <h1 className="screen-title">Cơ hội: Bảng tin</h1>
-          <p className="screen-subtitle">
-            Cột tự động hiển thị theo các trường của Radar đang chọn. Lọc sâu và xuất CSV / XLSX
-          </p>
+    <div className="lead-table-workspace lt-screen">
+      <header className="lt-head">
+        <div className="lt-head-title">
+          <h1 className="screen-title">Bảng tin</h1>
+          <label className="tp-flt tp-flt-select">
+            <span>Radar:</span>
+            <select
+              aria-label="Chọn Radar cho Bảng tin"
+              value={selectedRadarId}
+              onChange={(e) => setSelectedRadarId(e.target.value)}
+            >
+              <option value="">Tất cả radar</option>
+              {radars.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </label>
         </div>
 
-        <div className="screen-actions export-actions">
-          <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5 }}>
-            <input
-              type="checkbox"
-              checked={includePostText}
-              onChange={(e) => setIncludePostText(e.target.checked)}
-            />
-            <span>Kèm nội dung bài gốc</span>
-          </label>
-          <Button disabled={loading || Boolean(error) || total === 0} onClick={() => void handleExport("csv").catch(e=>setError(String(e)))}>
-            Xuất CSV · {selectedRows.length ? `${selectedRows.length} đã chọn` : `tất cả ${total}`}
+        <div className="lt-head-actions export-actions">
+          <details className="lt-columns">
+            <summary className="btn">Chọn cột</summary>
+            <div className="lt-columns-pop" role="group" aria-label="Cột hiển thị">
+              {radarFields.length === 0 ? (
+                <p className="field-hint">Chọn một radar để chọn cột theo các trường của radar đó.</p>
+              ) : (
+                radarFields.map((f) => (
+                  <label key={f.key}>
+                    <input
+                      type="checkbox"
+                      checked={!hiddenColumns.includes(f.key)}
+                      onChange={(e) =>
+                        setHiddenColumns((xs) => (e.target.checked ? xs.filter((k) => k !== f.key) : [...xs, f.key]))
+                      }
+                    />
+                    {f.label}
+                  </label>
+                ))
+              )}
+              <hr />
+              <label>
+                <input type="checkbox" checked={includePostText} onChange={(e) => setIncludePostText(e.target.checked)} />
+                Kèm nội dung bài gốc khi xuất
+              </label>
+            </div>
+          </details>
+          <Button
+            title={`Xuất toàn bộ ${total.toLocaleString("vi-VN")} tin theo bộ lọc`}
+            disabled={exportDisabled}
+            onClick={() => void handleExport("csv").catch((e) => setError(String(e)))}
+          >
+            Xuất CSV
           </Button>
           <Button
-            variant="primary"
             title={
               license.limits.allow_xlsx_export
-                ? "Xuất Excel XLSX"
+                ? `Xuất Excel XLSX: toàn bộ ${total.toLocaleString("vi-VN")} tin theo bộ lọc`
                 : "Xuất XLSX (Gói Chuyên nghiệp)"
             }
-            disabled={loading || Boolean(error) || total === 0 || !license.limits.allow_xlsx_export}
-            onClick={() => void handleExport("xlsx").catch(e=>setError(String(e)))}
+            disabled={exportDisabled || !license.limits.allow_xlsx_export}
+            onClick={() => void handleExport("xlsx").catch((e) => setError(String(e)))}
           >
-            Xuất XLSX · {selectedRows.length ? `${selectedRows.length} đã chọn` : `tất cả ${total}`}
+            Xuất XLSX
+            {!license.limits.allow_xlsx_export && <span className="tp-chip">Chuyên nghiệp</span>}
           </Button>
         </div>
-      </div>
+      </header>
 
-      {error&&<div className="health-banner danger" role="alert">{error}<Button onClick={()=>void loadTable()}>Thử lại</Button></div>}
-      <div className="toolbar-row table-options"><label><input type="checkbox" checked={includeWeak} onChange={e=>setIncludeWeak(e.target.checked)}/> Gồm tin khớp yếu</label><label><input type="checkbox" checked={unread} onChange={e=>setUnread(e.target.checked)}/> Chỉ chưa đọc</label><details><summary>Cột hiển thị</summary>{radarFields.map(f=><label key={f.key}><input type="checkbox" checked={!hiddenColumns.includes(f.key)} onChange={e=>setHiddenColumns(xs=>e.target.checked?xs.filter(k=>k!==f.key):[...xs,f.key])}/>{f.label}</label>)}</details><Button size="sm" onClick={()=>{setSearch("");setStatusFilter("all");setFilterRows([]);setUnread(false);setSelectedRadarId("");setIncludeWeak(false);setSortBy("created_at");setSortDir("desc");}}>Xoá bộ lọc</Button></div>
-      {selectedRows.length>0&&<div className="bulk-actions"><strong>Đã chọn {selectedRows.length} cơ hội</strong><Button disabled={loading} onClick={()=>{setLoading(true);void Promise.all(selectedRows.map(id=>api.leadSetStatus(id,"contacted"))).then(()=>{onLeadChanged();return loadTable();}).catch(e=>setError(String(e))).finally(()=>setLoading(false));}}>Đánh dấu đã liên hệ</Button><Button onClick={()=>setSelectedRows([])}>Bỏ chọn</Button></div>}
+      {error && (
+        <div className="health-banner danger" role="alert">
+          {error}
+          <Button onClick={() => void loadTable()}>Thử lại</Button>
+        </div>
+      )}
       {exportMsg && (
-        <div className="health-banner info" style={{ borderRadius: 6, marginBottom: 12 }}>
+        <div className="health-banner info" role="status">
           <span>{exportMsg}</span>
+          <Button size="sm" onClick={() => setExportMsg(null)}>Ẩn</Button>
         </div>
       )}
 
-      {/* Primary Toolbar */}
-      <div className="toolbar-row table-filters">
-        <Select
-          aria-label="Chọn Radar cho Bảng tin"
-          
-          value={selectedRadarId}
-          onChange={(e) => setSelectedRadarId(e.target.value)}
-        >
-          <option value="">Tất cả radar</option>
-          {radars.map((r) => (
-            <option key={r.id} value={r.id}>
-              Radar: {r.name}
-            </option>
-          ))}
-        </Select>
+      <div className="lt-views" role="group" aria-label="Trạng thái bảng tin">
+        <span className="lt-views-label">Lọc nhanh</span>
+        {(["all", ...(Object.keys(LEAD_STATUS_LABELS) as LeadStatus[]).filter((st) => st !== "viewed")] as Array<LeadStatus | "all">).map((st) => {
+          const on = statusFilter === st;
+          return (
+            <button
+              key={st}
+              type="button"
+              className={`lt-view ${on ? "on" : ""}`}
+              aria-pressed={on}
+              onClick={() => {
+                setCursor(null);
+                setStatusFilter(st);
+              }}
+            >
+              {st === "all" ? "Tất cả" : LEAD_STATUS_LABELS[st]}
+              {on && !loading && !error ? ` · ${total.toLocaleString("vi-VN")}` : ""}
+            </button>
+          );
+        })}
+      </div>
 
-        <Select
-          aria-label="Trạng thái bảng tin"
-          
-          value={statusFilter}
-          onChange={(e) => {
-            setCursor(null);
-            setStatusFilter(e.target.value as LeadStatus | "all");
-          }}
-        >
-          <option value="all">Mọi trạng thái</option>
-          {(Object.keys(LEAD_STATUS_LABELS) as LeadStatus[]).filter(st=>st!=="viewed").map((st) => (
-            <option key={st} value={st}>
-              {LEAD_STATUS_LABELS[st]}
-            </option>
-          ))}
-        </Select>
-
-        <Input
-          type="search"
-          aria-label="Tìm toàn văn trên Bảng tin"
-          
-          placeholder="Tìm toàn văn nội dung & tóm tắt…"
-          value={search}
-          onChange={(e) => {
-            setCursor(null);
-            setSearch(e.target.value);
-          }}
-        />
-
-        <Button
-          disabled={radarFields.length === 0}
-          onClick={addFilterRow}
-        >
+      <div className="lt-filters table-filters">
+        <label className="tp-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+          <input
+            type="search"
+            aria-label="Tìm toàn văn trên Bảng tin"
+            placeholder="Tìm toàn văn…"
+            value={search}
+            onChange={(e) => {
+              setCursor(null);
+              setSearch(e.target.value);
+            }}
+          />
+        </label>
+        <label className={`tp-flt tp-toggle ${includeWeak ? "on" : ""}`}>
+          <input type="checkbox" checked={includeWeak} onChange={(e) => setIncludeWeak(e.target.checked)} />
+          Gồm tin khớp yếu
+        </label>
+        <label className={`tp-flt tp-toggle ${unread ? "on" : ""}`}>
+          <input type="checkbox" checked={unread} onChange={(e) => setUnread(e.target.checked)} />
+          Chỉ chưa đọc
+        </label>
+        <button type="button" className="tp-flt tp-flt-add" disabled={radarFields.length === 0} onClick={addFilterRow}>
           + Thêm điều kiện lọc theo trường
-        </Button>
-
-        <span className="field-hint">Tổng cộng: {total.toLocaleString("vi-VN")} tin</span>
+        </button>
+        <Button size="sm" onClick={clearFilters}>Xoá bộ lọc</Button>
+        <span className="lt-filters-note">Hộp tin và Bảng tin dùng chung radar, từ khoá và tin khớp yếu</span>
       </div>
 
       {/* Dynamic Field Filter Builder (`03-desktop.md §4`) */}
       {filterRows.length > 0 && (
-        <Card
-          style={{ marginBottom: 12, display: "flex", flexDirection: "column", gap: 8 }}
-        >
+        <div className="lt-builder">
           {filterRows.map((row, idx) => (
-            <div key={row.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div key={row.id} className="lt-builder-row">
               <Select
                 aria-label={`Trường lọc ${idx + 1}`}
-                style={{ width: 190 }}
                 value={row.field}
                 onChange={(e) =>
                   setFilterRows((prev) =>
@@ -331,7 +413,6 @@ export const LeadTableScreen: React.FC<LeadTableScreenProps> = ({
 
               <Select
                 aria-label={`Toán tử lọc ${idx + 1}`}
-                style={{ width: 210 }}
                 value={row.op}
                 onChange={(e) =>
                   setFilterRows((prev) =>
@@ -352,7 +433,6 @@ export const LeadTableScreen: React.FC<LeadTableScreenProps> = ({
                 <Input
                   type="text"
                   aria-label={`Giá trị lọc ${idx + 1}`}
-                  style={{ width: 210 }}
                   placeholder={
                     row.op === "in"
                       ? "Cầu Giấy, Nam Từ Liêm"
@@ -373,7 +453,6 @@ export const LeadTableScreen: React.FC<LeadTableScreenProps> = ({
                 <Input
                   type="text"
                   aria-label={`Giá trị đến ${idx + 1}`}
-                  style={{ width: 160 }}
                   placeholder="Giá trị đến…"
                   value={row.rawInputMax}
                   onChange={(e) =>
@@ -392,70 +471,107 @@ export const LeadTableScreen: React.FC<LeadTableScreenProps> = ({
               </Button>
             </div>
           ))}
-        </Card>
+        </div>
+      )}
+
+      {selectedRows.length > 0 && (
+        <div className="bulk-actions">
+          <strong>{selectedRows.length} hàng đã chọn</strong>
+          <span className="lt-bulk-spacer" />
+          <Button disabled={loading} onClick={markContacted}>Đánh dấu đã liên hệ</Button>
+          <Button
+            disabled={loading}
+            onClick={() => void handleExport("csv", selectedRows).catch((e) => setError(String(e)))}
+          >
+            Xuất {selectedRows.length} hàng này
+          </Button>
+          <Button onClick={() => setSelectedRows([])}>Bỏ chọn</Button>
+        </div>
       )}
 
       {/* Dynamic Columns Table */}
-      <div className="table-wrap lead-table-scroll" aria-busy={loading}>
-        <table className="crm-table" data-testid="dynamic-lead-table">
+      <div className="table-wrap lead-table-scroll lt-table-wrap" aria-busy={loading}>
+        <table className="crm-table lt-table" data-testid="dynamic-lead-table">
           <thead>
             <tr>
-              <th>Chọn</th>
-              <th tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")toggleSort("created_at");}} className="sortable" onClick={() => toggleSort("created_at")}>
-                Thời gian {sortBy === "created_at" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+              <th className="lt-pin lt-pin-check">
+                <input
+                  type="checkbox"
+                  aria-label="Chọn tất cả tin trên trang"
+                  checked={allOnPage}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someOnPage;
+                  }}
+                  disabled={pageIds.length === 0}
+                  onChange={(e) => setSelectedRows(e.target.checked ? pageIds : [])}
+                />
               </th>
-              <th tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")toggleSort("score");}} className="sortable" onClick={() => toggleSort("score")}>
-                Điểm {sortBy === "score" ? (sortDir === "asc" ? "↑" : "↓") : ""}
-              </th>
-              <th>Trạng thái</th>
-              {radarFields.filter(f=>!hiddenColumns.includes(f.key)).map((fd) => (
-                <th
-                  key={fd.key}
-                  tabIndex={0}
-                  onKeyDown={e=>{if(e.key==="Enter")toggleSort(fd.key);}}
-                  className="sortable"
-                  onClick={() => toggleSort(fd.key)}
-                >
-                  {fd.label} {sortBy === fd.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
-                </th>
-              ))}
-              <th>Tóm tắt</th>
-              <th>Group & Tác giả</th>
+              <th className="lt-pin lt-pin-title">Tin</th>
+              {sortHeader("created_at", "Tuổi")}
+              {visibleFields.map((fd) =>
+                sortHeader(fd.key, fd.label, isNumericField(fd) ? "num" : undefined)
+              )}
+              {sortHeader("score", "Độ phù hợp")}
+              <th>Xử lý</th>
+              <th>Nguồn</th>
             </tr>
           </thead>
           <tbody>
-            {leads.map((lead) => (
-              <tr
-                key={lead.id}
-                style={{ cursor: "pointer" }}
-                tabIndex={0}
-                onKeyDown={e=>{if(e.key==="Enter")setActiveLeadId(lead.id);}}
-                onClick={() => setActiveLeadId(lead.id)}
-              >
-                <td onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={`Chọn ${lead.summary}`} checked={selectedRows.includes(lead.id)} onChange={e=>setSelectedRows(xs=>e.target.checked?[...xs,lead.id]:xs.filter(id=>id!==lead.id))}/></td>
-                <td style={{ whiteSpace: "nowrap" }}>{formatExactTime(lead.post_created_at)}</td>
-                <td>
-                  <Badge >
-                    {(lead.score * 100).toFixed(0)}%
-                  </Badge>
-                </td>
-                <td>
-                  <Badge >{LEAD_STATUS_LABELS[lead.status]}</Badge>
-                </td>
-                {radarFields.filter(f=>!hiddenColumns.includes(f.key)).map((fd) => (
-                  <td key={fd.key}>{formatExtractedFieldValue(fd, lead.fields[fd.key])}</td>
-                ))}
-                <td style={{ maxWidth: 280 }}>{lead.summary}</td>
-                <td>
-                  <div>{lead.author_name}</div>
-                  <div className="field-hint">{lead.source_name}</div>
-                </td>
-              </tr>
-            ))}
+            {leads.map((lead) => {
+              const checked = selectedRows.includes(lead.id);
+              return (
+                <tr
+                  key={lead.id}
+                  className={checked ? "selected" : undefined}
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && e.target === e.currentTarget) setActiveLeadId(lead.id);
+                  }}
+                  onClick={() => setActiveLeadId(lead.id)}
+                >
+                  <td className="lt-pin lt-pin-check" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Chọn ${lead.summary}`}
+                      checked={checked}
+                      onChange={(e) =>
+                        setSelectedRows((xs) => (e.target.checked ? [...xs, lead.id] : xs.filter((id) => id !== lead.id)))
+                      }
+                    />
+                  </td>
+                  <td className="lt-pin lt-pin-title" title={lead.summary}>
+                    {lead.summary}
+                  </td>
+                  <td>
+                    <AgeChip postedAt={lead.post_created_at ?? lead.created_at} expiresAt={lead.expires_at} />
+                  </td>
+                  {visibleFields.map((fd) => (
+                    <td key={fd.key} className={fieldCellClass(fd)}>
+                      {formatExtractedFieldValue(fd, lead.fields[fd.key])}
+                    </td>
+                  ))}
+                  <td>
+                    <Badge tone={lead.is_weak_match ? "warning" : "success"} title={`Điểm ${(lead.score * 100).toFixed(0)}%`}>
+                      {lead.is_weak_match ? "Khớp yếu" : "Khớp mạnh"}
+                      <span className="lt-score">{(lead.score * 100).toFixed(0)}%</span>
+                    </Badge>
+                  </td>
+                  <td>
+                    <Badge tone={lead.status === "won" ? "success" : lead.status === "negotiating" ? "primary" : "neutral"}>
+                      {LEAD_STATUS_LABELS[lead.status]}
+                    </Badge>
+                  </td>
+                  <td className="lt-source">
+                    <div>{lead.author_name}</div>
+                    <div className="field-hint">{lead.source_name}</div>
+                  </td>
+                </tr>
+              );
+            })}
             {leads.length === 0 && (
               <tr>
-                <td colSpan={5 + radarFields.length} style={{ textAlign: "center", padding: 24 }}>
-                  Không có tin nào khớp với điều kiện lọc hiện tại.
+                <td colSpan={6 + visibleFields.length} className="lt-empty">
+                  {loading ? "Đang tải tin…" : "Không có tin nào khớp với điều kiện lọc hiện tại."}
                 </td>
               </tr>
             )}
@@ -463,40 +579,64 @@ export const LeadTableScreen: React.FC<LeadTableScreenProps> = ({
         </table>
       </div>
 
-      {/* Pagination */}
-      <div className="pagination table-pagination">
-        <Button
-          size="sm"
-          disabled={!pageHistory.length}
-          onClick={() => {setCursor(pageHistory[pageHistory.length-1]??null);setPageHistory(xs=>xs.slice(0,-1));}}
-        >
-          Trang trước
-        </Button>
-        <Button
-          size="sm"
-          disabled={!nextCursor}
-          onClick={() => {setPageHistory(xs=>[...xs,cursor]);setCursor(nextCursor);}}
-        >
-          Trang tiếp theo
-        </Button>
-      </div>
+      <footer className="lt-foot">
+        <span className="lt-foot-note">
+          {selectedRadar
+            ? `Cột là các trường của radar «${selectedRadar.name}». Ẩn hoặc hiện cột bằng nút Chọn cột.`
+            : "Chọn một radar để hiện cột theo các trường của radar đó."}
+        </span>
+        <span className="lt-foot-count">Tổng cộng: {total.toLocaleString("vi-VN")} tin</span>
+        <div className="pagination table-pagination">
+          <Button
+            size="sm"
+            disabled={!pageHistory.length}
+            onClick={() => {
+              setCursor(pageHistory[pageHistory.length - 1] ?? null);
+              setPageHistory((xs) => xs.slice(0, -1));
+            }}
+          >
+            Trang trước
+          </Button>
+          <Button
+            size="sm"
+            disabled={!nextCursor}
+            onClick={() => {
+              setPageHistory((xs) => [...xs, cursor]);
+              setCursor(nextCursor);
+            }}
+          >
+            Trang tiếp theo
+          </Button>
+        </div>
+      </footer>
 
       {/* Slide-over Lead Detail Modal */}
       {activeLeadId && (
         <Modal label="Chi tiết tin từ Bảng tin" size="lg">
-            <ModalBody>
-              <LeadDetailPanel
-                key={activeLeadId}
-                leadId={activeLeadId}
-                onClose={() => setActiveLeadId(null)}
-                onUpdated={() => {
-                  void loadTable();
-                  onLeadChanged();
-                }}
-              />
-            </ModalBody>
-          </Modal>
+          <ModalBody>
+            <LeadDetailPanel
+              key={activeLeadId}
+              leadId={activeLeadId}
+              onClose={() => setActiveLeadId(null)}
+              onUpdated={() => {
+                void loadTable();
+                onLeadChanged();
+              }}
+            />
+          </ModalBody>
+        </Modal>
       )}
     </div>
   );
 };
+
+function isNumericField(fd: FieldDef): boolean {
+  return fd.type === "money" || fd.type === "number" || fd.type === "range";
+}
+
+/** Numbers right-aligned in mono; phones and dates in mono too, left-aligned. */
+function fieldCellClass(fd: FieldDef): string | undefined {
+  if (isNumericField(fd)) return "num";
+  if (fd.type === "phone" || fd.type === "date") return "mono";
+  return undefined;
+}

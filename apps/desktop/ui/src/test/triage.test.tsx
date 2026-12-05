@@ -12,7 +12,7 @@ describe("Triage queue", () => {
   it("moves with J/K, skips with B and opens the next lead", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
     await waitFor(() => expect(selectedRow()).not.toBeNull());
     const rows = () => Array.from(document.querySelectorAll<HTMLElement>(".lead-row-item"));
     expect(rows().length).toBeGreaterThan(1);
@@ -37,7 +37,7 @@ describe("Triage queue", () => {
   it("ignores shortcuts while typing in a field", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
     await screen.findByRole("toolbar", { name: "Quyết định cho tin này" });
     const before = getMockCommandCalls().filter((c) => c.cmd === "lead_set_status").length;
     await user.type(screen.getByLabelText("Tìm cơ hội"), "b");
@@ -63,7 +63,7 @@ describe("Triage queue", () => {
   it("switches queues and shows the always-on heartbeat", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
     expect(screen.getByRole("button", { name: /^Trạng thái:/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Hẹn hôm nay/ }));
     // The page query (limit 50) for the due queue filters by follow-up time, not by status.
@@ -83,7 +83,7 @@ describe("Triage queue", () => {
     for (const r of await api.radarList()) await api.radarUpdate({ id: r.id, notify: { lead_ttl_hours: 1 } });
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
+    await screen.findByRole("heading", { name: "Hộp tin" });
     const expiredTab = await screen.findByRole("button", { name: /^Tin hết hạn/ });
     expect(await screen.findByText("Không còn tin cần xử lý.")).toBeInTheDocument();
     await user.click(expiredTab);
@@ -108,8 +108,8 @@ describe("Triage queue", () => {
   it("takes the lead lifetime from the chosen trade template", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Cơ hội" });
-    await user.click(screen.getAllByRole("button", { name: "+ Tạo radar" })[0]!);
+    await screen.findByRole("heading", { name: "Hộp tin" });
+    await user.click(screen.getAllByRole("button", { name: "Tạo radar" })[0]!);
     const dialog = await screen.findByRole("dialog", { name: "Trình tạo và sửa Radar" });
     await user.click(within(dialog).getByRole("button", { name: "Tùy chỉnh chi tiết" }));
     await user.click(within(dialog).getByRole("button", { name: /^Chọn mẫu theo ngành/ }));

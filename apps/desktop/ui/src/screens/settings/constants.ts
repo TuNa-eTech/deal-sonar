@@ -1,6 +1,6 @@
 // Built-in model catalog used when the local CLI scan returns nothing.
 
-import type { AiModelOption, AiProviderId } from "../../types/ipc";
+import type { AiModelOption, AiProviderId, Settings } from "../../types/ipc";
 
 export const FALLBACK_MODELS_BY_PROVIDER: Record<AiProviderId, AiModelOption[]> = {
   claude_cli: [
@@ -94,3 +94,26 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<AiProviderId, AiModelOption[]> 
     },
   ],
 };
+
+export type SettingsSectionId = "ai" | "notifications" | "schedule" | "license" | "data";
+
+/** Settings groups, in sidebar order, with the draft keys each group saves. */
+export const SETTINGS_SECTIONS: { id: SettingsSectionId; label: string; keys: (keyof Settings)[] }[] = [
+  { id: "ai", label: "AI & Kết nối", keys: ["ai_provider", "model_tiers", "daily_ai_post_cap"] },
+  {
+    id: "notifications",
+    label: "Thông báo",
+    keys: [
+      "default_notify_mode",
+      "digest_interval_minutes",
+      "quiet_hours_enabled",
+      "quiet_hours",
+      "os_notifications_enabled",
+      "daily_summary_enabled",
+      "daily_summary_time",
+    ],
+  },
+  { id: "schedule", label: "Lịch quét", keys: ["launch_at_login", "crawl_policy"] },
+  { id: "license", label: "Gói sử dụng", keys: [] },
+  { id: "data", label: "Dữ liệu", keys: ["unmatched_retention_days"] },
+];
