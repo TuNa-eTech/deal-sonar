@@ -199,7 +199,8 @@ impl AiBridge {
         unreachable!("2-attempt loop always returns")
     }
 
-    /// Executes `suggest_fields` (`06-ai-bridge.md §5.1`) with schema + semantic validation and 1x retry.
+    /// Executes `suggest_fields` (`06-ai-bridge.md §5.1`) with schema + semantic validation and 1x retry,
+    /// also taken after a transient CLI failure (crash or short rate limit).
     pub async fn suggest_fields(
         &self,
         input: &SuggestFieldsInput,
@@ -238,6 +239,11 @@ impl AiBridge {
                     });
                 }
                 Err(AiError::InvalidOutput(_)) if attempt == 0 => continue,
+                Err(err) if attempt == 0 && err.is_transient() => {
+                    tracing::warn!(error = %err, "suggest_fields hit a transient AI failure; retrying once");
+                    tokio::time::sleep(err.transient_retry_delay()).await;
+                    continue;
+                }
                 Err(err) => return Err(err),
             }
         }

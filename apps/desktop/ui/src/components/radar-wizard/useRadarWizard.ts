@@ -38,7 +38,14 @@ export interface RadarWizardProps {
   onRadarChanged?: () => void;
 }
 
+/** 1: AI reads the goal (fields + groups), 2: draft saved and posts fetched, 3: AI scores posts. */
 export type AiProgressStage = 1 | 2 | 3 | null;
+
+/** The step that failed, and how to run it again. */
+export interface AiFailure {
+  stage: 1 | 2 | 3;
+  retry: (() => void) | null;
+}
 
 interface RadarPreviewPlan {
   name: string;
@@ -139,6 +146,14 @@ export function useRadarWizard({
   );
   const [suggesting, setSuggesting] = useState(false);
   const [aiProgressStage, setAiProgressStage] = useState<AiProgressStage>(null);
+  const [aiFailure, setAiFailure] = useState<AiFailure | null>(null);
+  // A retry runs against what the user sees now, even if they edited after the failure.
+  const latest = useRef<{
+    runSuggestFields: typeof runSuggestFields;
+    startPreviewRun: typeof startPreviewRun;
+    preparePreview: typeof preparePreview;
+    refineWithAi: typeof refineWithAi;
+  } | null>(null);
   const suggestionInFlight = useRef(false);
   const preparing = useRef(false);
   const pendingAutoPreviewRef = useRef(false);
@@ -175,10 +190,15 @@ export function useRadarWizard({
   const previewRunning = previewState?.status === "crawling" || previewState?.status === "evaluating";
   const previewBusy = previewLoading || previewRunning;
   useEffect(() => {
-    if (!previewBusy && aiProgressStage === 3) {
+    if (aiProgressStage === 2 && previewState?.status === "evaluating") {
+      setAiProgressStage(3);
+    } else if (!previewBusy && (aiProgressStage === 2 || aiProgressStage === 3)) {
       setAiProgressStage(null);
     }
-  }, [previewBusy, aiProgressStage]);
+  }, [previewBusy, aiProgressStage, previewState?.status]);
+  useEffect(() => {
+    if (previewState?.status === "error") setAiFailure({ stage: 3, retry: null });
+  }, [previewState?.preview_id, previewState?.status]);
   const evaluatedSignature=useRef<string|null>(null);
   const definitionSignature=JSON.stringify([description,userProfession,fields,wantIntent,excludePeers,hardFilters,condition,selectedSourceIds]);
   useEffect(()=>{
@@ -255,7 +275,7 @@ export function useRadarWizard({
   const runSuggestFields = async (
     forceReplace: boolean,
     overrideDescription?: string,
-    opts?: { skipUndo?: boolean; keepProgress?: boolean }
+    opts?: { skipUndo?: boolean; keepProgress?: boolean; onRetry?: () => void }
   ): Promise<RadarPreviewPlan | null> => {
     if (suggestionInFlight.current) return null;
     const effectiveDescription = overrideDescription ?? description;
@@ -266,10 +286,8 @@ export function useRadarWizard({
     suggestionInFlight.current = true;
     setSuggesting(true);
     setAiProgressStage(1);
+    setAiFailure(null);
     setErrorMsg(null);
-    const stageTimer = !sourcesManual
-      ? window.setTimeout(() => setAiProgressStage((s) => (s === 1 ? 2 : s)), 650)
-      : null;
     try {
       const [res, latestSources] = await Promise.all([
         api.radarSuggestFields({
@@ -281,7 +299,6 @@ export function useRadarWizard({
         }),
         sourcesManual ? Promise.resolve(sources) : api.sourceList(),
       ]);
-      if (!sourcesManual) setAiProgressStage(2);
       const plan = getPreviewPlan(effectiveDescription);
       if (forceReplace || !fields.length) {
         const previous = { fields, wantIntent, excludePeers, hardFilters, assumptions, sideAmbiguous, condition };
@@ -360,10 +377,13 @@ export function useRadarWizard({
       return plan;
     } catch (err) {
       setAiProgressStage(null);
+      setAiFailure({
+        stage: 1,
+        retry: opts?.onRetry ?? (() => void latest.current?.runSuggestFields(forceReplace, overrideDescription, opts)),
+      });
       setErrorMsg(err instanceof Error ? err.message : String(err));
       return null;
     } finally {
-      if (stageTimer !== null) window.clearTimeout(stageTimer);
       suggestionInFlight.current = false;
       setSuggesting(false);
       if (!opts?.keepProgress) {
@@ -497,7 +517,8 @@ export function useRadarWizard({
     setPreviewSyncError(null);
     setCrawlForPreviewNotice(null);
     setPreviewLoading(true);
-    setAiProgressStage(3);
+    setAiProgressStage(2);
+    setAiFailure(null);
     setErrorMsg(null);
     const activeFields = previewFields.map((f, idx) => ({
       ...f,
@@ -542,6 +563,7 @@ export function useRadarWizard({
       setPreviewState(started);
     } catch (err) {
       setAiProgressStage(null);
+      setAiFailure({ stage: 2, retry: () => void latest.current?.startPreviewRun(overrideFields) });
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       startingPreview.current = false;
@@ -598,7 +620,10 @@ export function useRadarWizard({
         && analyzedDescription !== null && analyzedDescription !== descriptionKey);
       const needsSources = !sourcesManual && (!selectedSourceIds.length || analyzedDescription !== descriptionKey);
       const plan = needsFields || needsSources
-        ? await runSuggestFields(needsFields, undefined, { keepProgress: true })
+        ? await runSuggestFields(needsFields, undefined, {
+          keepProgress: true,
+          onRetry: () => void latest.current?.preparePreview(),
+        })
         : getPreviewPlan();
       if (!plan) {
         setAiProgressStage(null);
@@ -665,8 +690,15 @@ export function useRadarWizard({
       : trimmed;
     setDescription(nextDescription);
     setAnalyzedDescription(null);
-    const plan = await runSuggestFields(true, nextDescription, { skipUndo: true, keepProgress: true });
+    const plan = await runSuggestFields(true, nextDescription, {
+      skipUndo: true,
+      keepProgress: true,
+      onRetry: () => void latest.current?.refineWithAi(trimmed),
+    });
     if (!plan) {
+      // Nothing was applied: keep the description as it was, so a retry adds the request once.
+      setDescription(prev.description);
+      setAnalyzedDescription(prev.analyzedDescription);
       setAiProgressStage(null);
       return false;
     }
@@ -699,6 +731,8 @@ export function useRadarWizard({
     await startPreviewRun(undefined, plan);
     return true;
   };
+
+  latest.current = { runSuggestFields, startPreviewRun, preparePreview, refineWithAi };
 
   const crawlSelectedSourcesForPreview = async () => {
     if (crawlingForPreview || !selectedSourceIds.length) return;
@@ -1050,6 +1084,8 @@ export function useRadarWizard({
     suggesting,
     setSuggesting,
     aiProgressStage,
+    aiFailure,
+    setAiFailure,
     clarifyingQuestions,
     setClarifyingQuestions,
     clarifyingDismissed,

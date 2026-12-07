@@ -260,6 +260,9 @@ impl ProbeResult {
     }
 }
 
+/// Longest pause the bridge accepts before retrying a transient failure on its own.
+pub const MAX_TRANSIENT_RETRY_DELAY: Duration = Duration::from_secs(5);
+
 /// Classified error returned by AI bridge providers (`06-ai-bridge.md §2, §6`).
 #[derive(Debug, Clone, PartialEq, Error, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "detail", rename_all = "snake_case")]
@@ -301,6 +304,30 @@ impl AiError {
             | AiError::Refused(_)
             | AiError::SecurityFlagsUnsupported(_)
             | AiError::Process { .. } => AiCallStatus::Error,
+        }
+    }
+
+    /// True if an immediate second attempt has a fair chance of succeeding: the CLI
+    /// process crashed, or the provider asked for a short pause. Timeouts are left
+    /// to the user, since a retry would double an already long wait.
+    pub fn is_transient(&self) -> bool {
+        match self {
+            AiError::Process { .. } => true,
+            AiError::RateLimited { retry_after } => {
+                retry_after.map_or(true, |d| d <= MAX_TRANSIENT_RETRY_DELAY)
+            }
+            _ => false,
+        }
+    }
+
+    /// How long to wait before retrying a transient failure.
+    pub fn transient_retry_delay(&self) -> Duration {
+        match self {
+            AiError::RateLimited {
+                retry_after: Some(d),
+            } => (*d).min(MAX_TRANSIENT_RETRY_DELAY),
+            AiError::RateLimited { retry_after: None } => MAX_TRANSIENT_RETRY_DELAY,
+            _ => Duration::from_millis(800),
         }
     }
 

@@ -10,6 +10,7 @@ import type { RadarWizardModel } from "./useRadarWizard";
 import type { PreviewItem } from "../../types/ipc";
 import { Badge, Button, Input, Select } from "../ui";
 import { FilterTraceView } from "./FilterTraceView";
+import { describeAiError } from "./aiErrors";
 
 export const StepPreview: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
   const {
@@ -199,9 +200,25 @@ export const StepPreview: React.FC<{ w: RadarWizardModel }> = ({ w }) => {
         )}
         {previewSyncError && <div role="status" className="health-banner warning">{previewSyncError}</div>}
         {previewState?.status === "error" && (
-          <div role="alert" className="health-banner danger">
-            {previewState.error || "Không chấm được bài. Hãy kiểm tra kết nối AI rồi chạy lại."}
-            {` Đã chấm ${previewState.evaluated_posts}/${previewState.total_posts} bài; ${previewState.failed_posts ?? 0} bài lỗi.`}
+          <div role="alert" className="health-banner danger radar-ai-error">
+            <div className="radar-ai-error-text">
+              <strong>{previewState.error ? describeAiError(previewState.error).title : "Không chấm được bài"}</strong>
+              <span>
+                {previewState.error ? describeAiError(previewState.error).hint : "Hãy kiểm tra kết nối AI rồi bấm «Thử lại»."}
+                {` Đã chấm ${previewState.evaluated_posts}/${previewState.total_posts} bài; ${previewState.failed_posts ?? 0} bài lỗi.`}
+              </span>
+              {previewState.error && (
+                <details>
+                  <summary>Chi tiết lỗi</summary>
+                  <code>{previewState.error}</code>
+                </details>
+              )}
+            </div>
+            <div className="radar-ai-error-actions">
+              <Button size="sm" variant="primary" disabled={previewBusy || saving} onClick={() => void startPreviewRun()}>
+                Thử lại
+              </Button>
+            </div>
           </div>
         )}
 

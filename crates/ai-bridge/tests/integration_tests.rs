@@ -702,6 +702,65 @@ async fn bridge_retries_once_on_invalid_output_and_records_both_calls() {
     assert_eq!(res.calls[1].status, AiCallStatus::Ok);
 }
 
+fn retry_test_input() -> SuggestFieldsInput {
+    SuggestFieldsInput {
+        description: "Người cần thuê căn hộ 2 phòng ngủ ở Cầu Giấy dưới 15 triệu".to_string(),
+        user_profession: None,
+        language_hint: Some("vi".to_string()),
+        closest_template: None,
+        source_candidates: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn suggest_fields_retries_once_after_a_cli_crash() {
+    let mock = MockAiProvider::new();
+    mock.push_response(Err(AiError::Process {
+        code: 1,
+        stderr: "connection reset".to_string(),
+    }));
+    let bridge = AiBridge::new(Arc::new(mock.clone()));
+
+    let res = bridge
+        .suggest_fields(&retry_test_input())
+        .await
+        .expect("second attempt should succeed");
+
+    assert!(!res.output.fields.is_empty());
+    assert_eq!(res.calls.len(), 2);
+    assert_eq!(res.calls[0].status, AiCallStatus::Error);
+    assert_eq!(res.calls[1].status, AiCallStatus::Ok);
+}
+
+#[tokio::test]
+async fn suggest_fields_leaves_timeouts_and_login_errors_to_the_user() {
+    for err in [AiError::Timeout, AiError::NotAuthenticated] {
+        let mock = MockAiProvider::new();
+        mock.push_response(Err(err.clone()));
+        let bridge = AiBridge::new(Arc::new(mock.clone()));
+        let got = bridge
+            .suggest_fields(&retry_test_input())
+            .await
+            .unwrap_err();
+        assert_eq!(got, err);
+        assert_eq!(mock.call_count(), 1);
+    }
+}
+
+#[test]
+fn only_short_rate_limits_count_as_transient() {
+    assert!(AiError::RateLimited {
+        retry_after: Some(Duration::from_secs(2))
+    }
+    .is_transient());
+    assert!(!AiError::RateLimited {
+        retry_after: Some(Duration::from_secs(60))
+    }
+    .is_transient());
+    assert!(!AiError::Timeout.is_transient());
+    assert!(!AiError::InvalidOutput("x".into()).is_transient());
+}
+
 #[tokio::test]
 async fn batch_bisection_isolates_single_bad_post_out_of_8_posts() {
     // 8-post batch where post #5 (`post-5`, index 4) contains a poison trigger causing the

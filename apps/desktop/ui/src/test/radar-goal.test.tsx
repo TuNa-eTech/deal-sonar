@@ -166,3 +166,39 @@ describe("Radar goal interpretation together with condition groups", () => {
     await waitFor(() => expect(within(dialog).queryByTestId("condition-summary")).not.toBeInTheDocument());
   });
 });
+
+describe("Radar AI progress and retry", () => {
+  it("shows the running step, explains an AI failure plainly and retries the same step", async () => {
+    const user = userEvent.setup();
+    const real = api.radarSuggestFields.bind(api);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const suggest = vi.spyOn(api, "radarSuggestFields")
+      .mockImplementationOnce(async () => {
+        await gate;
+        throw "lỗi AI Bridge: Lời gọi AI quá thời gian chờ";
+      })
+      .mockImplementation(real);
+    await openBlankWizard();
+    const dialog = screen.getByRole("dialog", { name: "Trình tạo và sửa Radar" });
+    await user.click(within(dialog).getByRole("button", { name: "Tùy chỉnh chi tiết" }));
+    await user.type(within(dialog).getByLabelText("Mô tả nhu cầu"), "Tìm người cần thuê căn hộ ở Cầu Giấy");
+    await user.click(within(dialog).getByRole("button", { name: "Cập nhật tiêu chí" }));
+
+    const steps = within(dialog).getByRole("list", { name: "Tiến trình thiết lập bằng AI" });
+    expect(within(steps).getByText("Phân tích nhu cầu").closest("li")).toHaveAttribute("data-state", "active");
+    expect(within(dialog).getByText(/Đã chờ \d+ giây/)).toBeInTheDocument();
+
+    await act(async () => { release(); });
+    const alert = await within(dialog).findByRole("alert");
+    expect(within(alert).getByText("AI phản hồi quá lâu")).toBeInTheDocument();
+    expect(within(steps).getByText("Phân tích nhu cầu").closest("li")).toHaveAttribute("data-state", "failed");
+
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(within(dialog).getByLabelText("Loại bài")).toHaveValue("demand"));
+    expect(suggest).toHaveBeenCalledTimes(2);
+    expect(suggest.mock.calls[1]![0].description).toBe("Tìm người cần thuê căn hộ ở Cầu Giấy");
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("list", { name: "Tiến trình thiết lập bằng AI" })).not.toBeInTheDocument();
+  });
+});
