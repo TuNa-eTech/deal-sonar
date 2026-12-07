@@ -314,7 +314,7 @@ impl AiError {
         match self {
             AiError::Process { .. } => true,
             AiError::RateLimited { retry_after } => {
-                retry_after.map_or(true, |d| d <= MAX_TRANSIENT_RETRY_DELAY)
+                retry_after.is_none_or(|d| d <= MAX_TRANSIENT_RETRY_DELAY)
             }
             _ => false,
         }
