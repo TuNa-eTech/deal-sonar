@@ -390,11 +390,87 @@
   .radar-progress-spinner { animation-duration: 2.4s; }
 }
 
+.radar-progress-working {
+  margin-top: var(--space-xs);
+}
+
+/* Indeterminate bar: a segment that keeps sliding while the step runs. */
+.radar-progress-bar {
+  position: relative;
+  overflow: hidden;
+  block-size: 4px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+}
+
+.radar-progress-bar span {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 35%;
+  border-radius: inherit;
+  background: var(--primary);
+  animation: radar-progress-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes radar-progress-slide {
+  0% { left: -35%; }
+  100% { left: 100%; }
+}
+
+.radar-progress-wait {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-sm) 0 0;
+  padding: 0 var(--space-sm);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.radar-progress-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.radar-progress-dots i {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: radar-progress-dot 1.2s ease-in-out infinite;
+}
+
+.radar-progress-dots i:nth-child(2) { animation-delay: 0.15s; }
+.radar-progress-dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes radar-progress-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+
+/* The running step breathes so the eye finds it. */
+.radar-progress-step[data-state="active"] {
+  animation: radar-progress-breathe 2s ease-in-out infinite;
+}
+
+@keyframes radar-progress-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 0 3px var(--primary-soft); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-progress-bar span { animation-duration: 3s; }
+  .radar-progress-dots i,
+  .radar-progress-step[data-state="active"] { animation: none; }
+  .radar-progress-dots i { opacity: 1; }
+}
+
 .radar-progress-detail {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: var(--space-xs) 0 0;
+  margin: 2px 0 0;
   padding: 0 var(--space-sm);
   font-size: 13px;
   color: var(--text-main);

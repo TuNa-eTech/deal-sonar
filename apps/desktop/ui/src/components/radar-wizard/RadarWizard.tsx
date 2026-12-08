@@ -89,18 +89,27 @@ export const AiProgressSteps: React.FC<{
           );
         })}
       </ol>
-      {showDetail && (
-        <p className="radar-progress-detail" role="status" aria-live="polite">
-          <span>
-            {current.detail}
-            {current.stage === 3 && total ? ` Đã chấm ${evaluated ?? 0}/${total} bài.` : ""}
-          </span>
-          <span className="radar-progress-time">
-            {seconds >= current.slowAfter
-              ? `Đã chờ ${seconds} giây — chậm hơn thường lệ, bạn cứ chờ thêm; nếu lỗi DealSonar sẽ cho bạn thử lại.`
-              : `Đã chờ ${seconds} giây. ${current.usual}`}
-          </span>
-        </p>
+      {current && (
+        <div className="radar-progress-working" role="status" aria-live="polite">
+          <div className="radar-progress-bar" aria-hidden="true"><span /></div>
+          <p className="radar-progress-wait">
+            <span>Đang xử lý, vui lòng đợi</span>
+            <span className="radar-progress-dots" aria-hidden="true"><i /><i /><i /></span>
+          </p>
+          {showDetail && (
+            <p className="radar-progress-detail">
+              <span>
+                {current.detail}
+                {current.stage === 3 && total ? ` Đã chấm ${evaluated ?? 0}/${total} bài.` : ""}
+              </span>
+              <span className="radar-progress-time">
+                {seconds >= current.slowAfter
+                  ? `Đã chờ ${seconds} giây — chậm hơn thường lệ, bạn cứ chờ thêm; nếu lỗi DealSonar sẽ cho bạn thử lại.`
+                  : `Đã chờ ${seconds} giây. ${current.usual}`}
+              </span>
+            </p>
+          )}
+        </div>
       )}
     </div>
   );
